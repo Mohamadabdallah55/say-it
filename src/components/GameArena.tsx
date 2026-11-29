@@ -1134,7 +1134,7 @@ export function GameArena({
                                   data-used={tile.used}
                                   aria-label={title + ' · ' + tile.points + ' نقطة' + (tile.used ? ' · مستهلك' : '')}
                                   onClick={() => {
-                                    soundFX.playClick();
+                                    soundFX.playSelect();
                                     sendCommand('SELECT_TILE', { questionId: tile.questionId });
                                   }}
                                   className={`game-btn-3d rounded-xl py-2.5 px-1 flex flex-col items-center justify-center font-display font-black cursor-pointer ${
@@ -2438,7 +2438,7 @@ export function GameArena({
 
                 <button
                   type="button"
-                  onClick={() => { soundFX.playClick(); setConfirmAction('end'); }}
+                  onClick={() => { soundFX.playDialog(); setConfirmAction('end'); }}
                   title="إنهاء المباراة وعرض النتائج"
                   aria-label="إنهاء المباراة"
                   className="w-8 h-8 rounded-xl hover:bg-[#FFE5E7] flex items-center justify-center text-[#1F112E] hover:text-[#F05B63] cursor-pointer"
@@ -2448,7 +2448,7 @@ export function GameArena({
 
                 <button
                   type="button"
-                  onClick={() => { soundFX.playClick(); setConfirmAction('leave'); }}
+                  onClick={() => { soundFX.playDialog(); setConfirmAction('leave'); }}
                   title={`خروج للرئيسية (${state.roomCode})`}
                   aria-label="العودة للرئيسية"
                   className="w-8 h-8 rounded-xl hover:bg-black/5 flex items-center justify-center text-[#1F112E] cursor-pointer"
@@ -2470,15 +2470,16 @@ export function GameArena({
           ref={confirmationRef}
           className="yh-match-confirm"
           aria-labelledby="yh-match-confirm-title"
-          onCancel={event => { event.preventDefault(); setConfirmAction(null); }}
+          onCancel={event => { event.preventDefault(); soundFX.playClose(); setConfirmAction(null); }}
         >
           <h2 id="yh-match-confirm-title">
             {confirmAction === 'leave' ? 'هل تريد مغادرة اللعبة؟' : 'هل تريد إنهاء المباراة؟'}
           </h2>
           <div className="yh-match-confirm-actions">
-            <button type="button" className="yh-match-confirm-cancel" autoFocus onClick={() => { soundFX.playClick(); setConfirmAction(null); }}>إلغاء</button>
+            <button type="button" className="yh-match-confirm-cancel" autoFocus onClick={() => { soundFX.playCancel(); setConfirmAction(null); }}>إلغاء</button>
             <button type="button" className="yh-match-confirm-danger" onClick={() => {
               const action = confirmAction;
+              soundFX.playConfirm();
               setConfirmAction(null);
               if (action === 'leave') onExitToHome();
               else void sendCommand('END_MATCH');
