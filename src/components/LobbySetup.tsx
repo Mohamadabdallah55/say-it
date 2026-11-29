@@ -32,7 +32,7 @@ import { CATEGORY_3D_ART, getCategoryCardArt, getUploadedCategoryArt } from '../
 import {
   getAvailableMenuTabs,
   groupCategoriesForLobby,
-  type CategoryMenuId,
+  type LobbyCategoryMenuId as CategoryMenuId,
 } from '../game/categoryGroups';
 import { PowerCardIcon } from './PowerCardIcon';
 import { soundFX } from '../utils/sound';
@@ -195,18 +195,12 @@ export function LobbySetup({
   const [selectedDrawerOpen, setSelectedDrawerOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeMenuGroup, setActiveMenuGroup] = useState<'all' | CategoryMenuId>('all');
   const [focusedMenuGroup, setFocusedMenuGroup] = useState<'all' | CategoryMenuId>('all');
-  const [highlightedGroupId, setHighlightedGroupId] = useState<CategoryMenuId | null>(null);
   const [headerStickyTop, setHeaderStickyTop] = useState<number>(72);
   const categoriesTopRef = useRef<HTMLDivElement | null>(null);
   const stickyMenuWrapRef = useRef<HTMLDivElement | null>(null);
   const tablistRef = useRef<HTMLDivElement | null>(null);
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const scrollAnimRef = useRef<number | null>(null);
-  const isProgrammaticScrollRef = useRef<boolean>(false);
-  const highlightTimerRef = useRef<number | null>(null);
   const [infoTip, setInfoTip] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,26 +223,6 @@ export function LobbySetup({
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', updateHeaderHeight);
-    };
-  }, []);
-
-  useEffect(() => {
-    const cancelAnim = () => {
-      if (scrollAnimRef.current !== null) {
-        cancelAnimationFrame(scrollAnimRef.current);
-        scrollAnimRef.current = null;
-        isProgrammaticScrollRef.current = false;
-      }
-    };
-    window.addEventListener('wheel', cancelAnim, { passive: true });
-    window.addEventListener('touchstart', cancelAnim, { passive: true });
-    return () => {
-      window.removeEventListener('wheel', cancelAnim);
-      window.removeEventListener('touchstart', cancelAnim);
-      cancelAnim();
-      if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
-      }
     };
   }, []);
 
@@ -606,144 +580,18 @@ export function LobbySetup({
     }
   };
 
-  const smoothScrollToTarget = (targetEl: HTMLElement | null, highlightId?: CategoryMenuId) => {
-    if (!targetEl) return;
-    if (scrollAnimRef.current !== null) {
-      cancelAnimationFrame(scrollAnimRef.current);
-      scrollAnimRef.current = null;
-    }
-
-    const menuBarH = stickyMenuWrapRef.current?.getBoundingClientRect().height ?? 56;
-    const topClearance = headerStickyTop + menuBarH + 14;
-    const startY = window.scrollY;
-    const targetY = Math.max(
-      0,
-      targetEl.getBoundingClientRect().top + window.scrollY - topClearance,
-    );
-    const distance = targetY - startY;
-
-    const triggerArrivalGlow = () => {
-      if (!highlightId) return;
-      if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
-      }
-      setHighlightedGroupId(highlightId);
-      highlightTimerRef.current = window.setTimeout(() => {
-        setHighlightedGroupId((curr) => (curr === highlightId ? null : curr));
-      }, 1150);
-    };
-
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (reducedMotion || Math.abs(distance) < 4) {
-      window.scrollTo({ top: targetY });
-      triggerArrivalGlow();
-      return;
-    }
-
-    const duration = Math.min(780, Math.max(460, Math.abs(distance) * 0.38));
-    const startTime = performance.now();
-    isProgrammaticScrollRef.current = true;
-
-    const easeInOutCubic = (t: number) =>
-      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-
-    const step = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / duration);
-      const eased = easeInOutCubic(progress);
-      window.scrollTo({ top: startY + distance * eased });
-      if (progress < 1) {
-        scrollAnimRef.current = requestAnimationFrame(step);
-      } else {
-        scrollAnimRef.current = null;
-        isProgrammaticScrollRef.current = false;
-        triggerArrivalGlow();
-      }
-    };
-
-    scrollAnimRef.current = requestAnimationFrame(step);
-  };
-
   const handleMenuTabClick = (groupId: 'all' | CategoryMenuId) => {
     soundFX.playClick();
-    setActiveMenuGroup(groupId);
+    setFocusedMenuGroup(groupId);
     centerMenuTabPill(groupId);
-
-    if (groupId === 'all') {
-      const hadFocus = focusedMenuGroup !== 'all';
-      setFocusedMenuGroup('all');
-      if (hadFocus) {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => smoothScrollToTarget(categoriesTopRef.current));
-        });
-      } else {
-        smoothScrollToTarget(categoriesTopRef.current);
-      }
-      return;
-    }
-
-    const needsUnfocus = focusedMenuGroup !== 'all' && focusedMenuGroup !== groupId;
-    if (needsUnfocus) {
-      setFocusedMenuGroup('all');
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() =>
-          smoothScrollToTarget(sectionRefs.current[groupId] ?? null, groupId),
-        );
-      });
-      return;
-    }
-
-    smoothScrollToTarget(sectionRefs.current[groupId] ?? null, groupId);
+    // The reference shows only the chosen group's cards, in place.
+    requestAnimationFrame(() => {
+      const el = categoriesTopRef.current;
+      if (!el) return;
+      const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerStickyTop - 8);
+      if (window.scrollY > top + 12) window.scrollTo({ top, behavior: 'auto' });
+    });
   };
-
-  useEffect(() => {
-    if (categoryTab !== 'official' || groupedCategorySections.length === 0) return;
-
-    let rafPending = false;
-    const syncActiveFromScroll = () => {
-      rafPending = false;
-      if (isProgrammaticScrollRef.current) return;
-
-      const menuBarH = stickyMenuWrapRef.current?.getBoundingClientRect().height ?? 56;
-      const anchorY = headerStickyTop + menuBarH + 44;
-
-      let currentGroup: 'all' | CategoryMenuId = 'all';
-      const firstSection = groupedCategorySections[0];
-      const firstEl = firstSection ? sectionRefs.current[firstSection.group.id] : null;
-      if (firstEl && firstEl.getBoundingClientRect().top <= anchorY + 140) {
-        for (const { group } of groupedCategorySections) {
-          const el = sectionRefs.current[group.id];
-          if (!el) continue;
-          if (el.getBoundingClientRect().top <= anchorY) {
-            currentGroup = group.id;
-          }
-        }
-        if (currentGroup === 'all') {
-          currentGroup = firstSection.group.id;
-        }
-      }
-
-      setActiveMenuGroup((prev) => {
-        if (prev !== currentGroup) {
-          centerMenuTabPill(currentGroup);
-        }
-        return currentGroup;
-      });
-    };
-
-    const onScroll = () => {
-      if (!rafPending) {
-        rafPending = true;
-        requestAnimationFrame(syncActiveFromScroll);
-      }
-    };
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [categoryTab, groupedCategorySections, headerStickyTop]);
 
   const filteredDecks = useMemo(() => {
     const q = normalizeArabicText(searchQuery);
@@ -1155,50 +1003,8 @@ export function LobbySetup({
         </div>
 
         {/* Full-Width Section: الفئات (matching user reference screenshot) */}
-        <section className="lobby-panel shannes-panel p-5 sm:p-6 space-y-4">
-          {/* Selected Categories Quick Tray (top bar with removable chips) */}
-          <div
-            aria-label="الفئات المختارة حاليًا"
-            className="min-h-[52px] rounded-2xl bg-[#F2ECE0] border-2 border-[#1F112E]/15 px-3.5 py-2.5 flex flex-wrap items-center gap-2"
-          >
-            {selectedCategoryItems.length === 0 ? (
-              <span className="text-xs sm:text-sm font-bold text-[#1F112E]/55">
-                لم يتم اختيار أي فئة بعد — اختر من فئة واحدة وحتى 8 فئات بالأسفل
-              </span>
-            ) : (
-              selectedCategoryItems.map((cat) => (
-                <span
-                  key={cat.id}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#7B4BBF] to-[#562B91] border-2 border-[#1F112E] shadow-[0_3px_0_#1F112E] px-3 py-1 text-xs sm:text-sm font-display font-black text-white"
-                >
-                  <span>{cat.name}</span>
-                  {selectedDeckId === 'curated_custom' && (
-                    <button
-                      type="button"
-                      onClick={() => toggleCustomCategory(cat.id)}
-                      aria-label={`إزالة فئة ${cat.name}`}
-                      className="w-5 h-5 rounded-full hover:bg-white/20 flex items-center justify-center cursor-pointer transition"
-                    >
-                      <X className="w-3.5 h-3.5 stroke-[3]" />
-                    </button>
-                  )}
-                </span>
-              ))
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-display font-black text-2xl text-[#1F112E]">الفئات</h2>
-              <span
-                dir="ltr"
-                data-testid="selected-categories-count"
-                className="bg-[#FFFDF7] border-2 border-[#1F112E] rounded-full px-3 py-0.5 font-display font-black text-xs sm:text-sm tabular-nums shadow-[0_2px_0_#1F112E]"
-              >
-                {activeCategoryBadgeText}
-              </span>
-
-              <div className="flex items-center gap-2 mr-1">
+        <section className="lobby-panel shannes-panel reference-category-library p-5 sm:p-6 space-y-4">
+          <div className="reference-category-source-tabs flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1225,9 +1031,22 @@ export function LobbySetup({
                       : 'bg-[#FFFDF7] text-[#1F112E]'
                   }`}
                 >
-                  بنوك الـ PDF والمحفوظة ({decks.length})
+                  البنوك المحفوظة
                 </button>
               </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-display font-black text-2xl text-[#1F112E]">الفئات</h2>
+              <span
+                dir="ltr"
+                data-testid="selected-categories-count"
+                className="bg-[#FFFDF7] border-2 border-[#1F112E] rounded-full px-3 py-0.5 font-display font-black text-xs sm:text-sm tabular-nums shadow-[0_2px_0_#1F112E]"
+              >
+                {activeCategoryBadgeText}
+              </span>
+
+
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -1272,15 +1091,48 @@ export function LobbySetup({
             </div>
           </div>
 
+          {selectedCategoryItems.length > 0 && (
+          <div
+            aria-label="الفئات المختارة حاليًا"
+            className="reference-category-tray min-h-[52px] rounded-2xl bg-[#F2ECE0] border-2 border-[#1F112E]/15 px-3.5 py-2.5 flex flex-wrap items-center gap-2"
+          >
+            {selectedCategoryItems.length === 0 ? (
+              <span className="text-xs sm:text-sm font-bold text-[#1F112E]/55">
+                لم يتم اختيار أي فئة بعد — اختر من فئة واحدة وحتى 8 فئات بالأسفل
+              </span>
+            ) : (
+              selectedCategoryItems.map((cat) => (
+                <span
+                  key={cat.id}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#7B4BBF] to-[#562B91] border-2 border-[#1F112E] shadow-[0_3px_0_#1F112E] px-3 py-1 text-xs sm:text-sm font-display font-black text-white"
+                >
+                  <span>{cat.name}</span>
+                  {selectedDeckId === 'curated_custom' && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCustomCategory(cat.id)}
+                      aria-label={`إزالة فئة ${cat.name}`}
+                      className="w-5 h-5 rounded-full hover:bg-white/20 flex items-center justify-center cursor-pointer transition"
+                    >
+                      <X className="w-3.5 h-3.5 stroke-[3]" />
+                    </button>
+                  )}
+                </span>
+              ))
+            )}
+          </div>
+
+          )}
+
           {/* Search Input */}
           <div className="relative">
-            <Search className="w-4 h-4 text-[#1F112E]/50 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#1F112E]/50 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ابحث عن فئة أو قائمة أو بنك أسئلة..."
-              className="lobby-touch-target w-full bg-[#FFFDF7] border-2 border-[#1F112E] focus:border-[#63349B] rounded-2xl pr-4 pl-11 py-2.5 font-bold text-[clamp(0.88rem,1vw,1rem)] text-[#1F112E] outline-none"
+              placeholder="ابحث عن فئة..."
+              className="lobby-touch-target w-full bg-[#FFFDF7] border-2 border-[#1F112E] focus:border-[#63349B] rounded-2xl pr-11 pl-4 py-2.5 font-bold text-[clamp(0.88rem,1vw,1rem)] text-[#1F112E] outline-none"
             />
           </div>
 
@@ -1291,7 +1143,7 @@ export function LobbySetup({
             <div
               ref={stickyMenuWrapRef}
               style={{ top: `${headerStickyTop}px` }}
-              className="lobby-chips-wrap -mx-2 px-3 py-2.5 rounded-2xl bg-[#FFFDF7]/95 backdrop-blur-md border-2 border-[#1F112E]/15 shadow-[0_6px_18px_rgba(31,17,46,0.10)]"
+              className="lobby-chips-wrap reference-category-filters"
             >
               <div
                 ref={tablistRef}
@@ -1305,30 +1157,21 @@ export function LobbySetup({
                   }}
                   type="button"
                   role="tab"
-                  aria-selected={activeMenuGroup === 'all'}
+                  aria-selected={focusedMenuGroup === 'all'}
                   data-testid="menu-tab-all"
                   onClick={() => handleMenuTabClick('all')}
                   className={`lobby-touch-target inline-flex items-center gap-2 rounded-full border-2 border-[#1F112E] px-4 py-1.5 font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 ${
-                    activeMenuGroup === 'all'
+                    focusedMenuGroup === 'all'
                       ? 'bg-[#63349B] text-white shadow-[0_3px_0_#1F112E] -translate-y-0.5'
                       : 'bg-[#FFFDF7] text-[#1F112E] shadow-[0_2px_0_#1F112E] hover:bg-[#FFF6DB]'
                   }`}
                 >
-                  <span>كل القوائم</span>
-                  <span
-                    dir="ltr"
-                    className={`rounded-full px-2 py-0.5 leading-none text-[11px] font-black tabular-nums ${
-                      activeMenuGroup === 'all'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-[#F2ECE0] text-[#1F112E]'
-                    }`}
-                  >
-                    {selectableCategories.length}
-                  </span>
+                  <span>كل الفئات</span>
+
                 </button>
 
-                {menuTabs.map(({ group, count }) => {
-                  const active = activeMenuGroup === group.id;
+                {menuTabs.map(({ group }) => {
+                  const active = focusedMenuGroup === group.id;
                   return (
                     <button
                       key={group.id}
@@ -1352,16 +1195,8 @@ export function LobbySetup({
                         style={{ backgroundColor: active ? '#FFE047' : group.dotColor }}
                         aria-hidden="true"
                       />
-                      <span aria-hidden="true">{group.emoji}</span>
                       <span>{group.label}</span>
-                      <span
-                        dir="ltr"
-                        className={`rounded-full px-2 py-0.5 leading-none text-[11px] font-black tabular-nums ${
-                          active ? 'bg-black/20 text-white' : 'bg-[#F2ECE0] text-[#1F112E]/80'
-                        }`}
-                      >
-                        {count}
-                      </span>
+
                     </button>
                   );
                 })}
@@ -1430,7 +1265,6 @@ export function LobbySetup({
                       soundFX.playClick();
                       setSearchQuery('');
                       setFocusedMenuGroup('all');
-                      setActiveMenuGroup('all');
                     }}
                     className="game-btn-3d bg-[#FFE047] text-[#1F112E] px-4 py-2 rounded-xl font-display font-black text-xs sm:text-sm cursor-pointer"
                   >
@@ -1440,60 +1274,19 @@ export function LobbySetup({
               ) : (
                 <div className="space-y-7">
                   {groupedCategorySections.map(({ group, categories }) => {
-                    const isHighlighted = highlightedGroupId === group.id;
-                    const isIsolated = focusedMenuGroup === group.id;
                     return (
                     <div
                       key={group.id}
-                      ref={(el) => {
-                        sectionRefs.current[group.id] = el;
-                      }}
                       data-testid={`menu-section-${group.id}`}
                       className="space-y-3.5"
                     >
-                      <div
-                        className={`border-2 border-[#1F112E] rounded-xl px-4 py-2.5 text-white font-display font-black shadow-[0_3px_0_#1F112E] flex flex-wrap items-center justify-between gap-2 transition-all duration-500 ${
-                          isHighlighted
-                            ? 'ring-4 ring-[#FFE047] shadow-[0_0_24px_rgba(255,224,71,0.75)] scale-[1.01]'
-                            : ''
-                        }`}
-                        style={{ backgroundColor: group.accentColor }}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="text-lg leading-none" aria-hidden="true">
-                            {group.emoji}
-                          </span>
-                          <div className="min-w-0">
-                            <h3 className="text-sm sm:text-base font-black truncate">{group.label}</h3>
-                            <p className="text-[11px] font-bold text-white/85 truncate hidden sm:block">
-                              {group.description}
-                            </p>
-                          </div>
+                      {focusedMenuGroup === 'all' && (
+                        <div className="reference-category-heading" style={{ color: group.accentColor }}>
+                          <span className="reference-category-heading-mark" aria-hidden="true" style={{ backgroundColor: group.dotColor }}/>
+                          <h3>{group.label}</h3>
+                          <span className="reference-category-heading-line" aria-hidden="true" style={{ backgroundColor: group.dotColor }}/>
                         </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="rounded-full bg-black/20 border border-white/25 px-2.5 py-0.5 text-[11px] font-black tabular-nums">
-                            {categories.length} فئات
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              soundFX.playClick();
-                              const nextFocus = isIsolated ? 'all' : group.id;
-                              setFocusedMenuGroup(nextFocus);
-                              setActiveMenuGroup(group.id);
-                              requestAnimationFrame(() => {
-                                requestAnimationFrame(() =>
-                                  smoothScrollToTarget(sectionRefs.current[group.id] ?? null, group.id),
-                                );
-                              });
-                            }}
-                            className="rounded-lg bg-[#FFFDF7] text-[#1F112E] border-2 border-[#1F112E] px-2.5 py-0.5 text-[11px] font-black cursor-pointer hover:bg-[#FFE047] transition"
-                          >
-                            {isIsolated ? 'كل القوائم' : 'تركيز القائمة'}
-                          </button>
-                        </div>
-                      </div>
+                      )}
 
                       <div
                         className="lobby-category-grid"
