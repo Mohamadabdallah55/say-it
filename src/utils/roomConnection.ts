@@ -11,7 +11,7 @@ export function resolveRoomSocketUrl(url: string): string {
 }
 
 // A new connection receives a full server snapshot, including any missed commands.
-export function subscribeRoom(url: string, receive: (event: MessageEvent) => void) {
+export function subscribeRoom(url: string, receive: (event: MessageEvent) => void, onConnectionChange?: (connected: boolean) => void) {
   let closed = false;
   let denied = false;
   let attempts = 0;
@@ -36,12 +36,14 @@ export function subscribeRoom(url: string, receive: (event: MessageEvent) => voi
       return;
     }
     socket = current;
+    current.onopen = () => { if (!closed && socket === current) onConnectionChange?.(true); };
     current.onmessage = event => {
       if (!closed && socket === current) { attempts = 0; receive(event); }
     };
     current.onclose = event => {
       if (socket !== current) return;
       socket = undefined;
+      if (!closed) onConnectionChange?.(false);
       if (event.code === 4003) denied = true;
       schedule();
     };
