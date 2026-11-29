@@ -2659,3 +2659,157 @@
 .reduced-motion :is(.platform-modal,.lobby-selected-drawer,.lobby-library-check > svg,.power-card-check > svg,.lobby-team-swatch > svg) {
   animation: none !important;
 }
+
+
+/* Arena presentation / phase 5. Keep the room protocol, timers and media
+   components untouched. Scope audience layout separately from host controls. */
+.arena-stage .turn-ticket {
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+  padding: 8px 14px;
+}
+.arena-stage .turn-ticket > span { overflow-wrap:anywhere; }
+.arena-stage .turn-ticket > i {
+  flex:none;width:14px;height:14px;border:2px solid #fff;border-radius:50%;
+}
+.arena-stage .board-heading h1 { line-height:1.3;letter-spacing:normal; }
+.arena-stage[data-phase="BOARD"] .category-card .category-caption h2 {
+  overflow-wrap:anywhere;line-height:1.35;text-align:center;
+}
+.arena-stage[data-phase="BOARD"] .point-strip > div > button:first-child {
+  display:flex;align-items:center;justify-content:center;gap:3px;
+  min-width:0;opacity:1;
+  border:2px solid var(--yh-outline);
+  border-radius:10px;
+}
+.arena-stage[data-phase="BOARD"] .point-strip > div > button[data-used="false"][data-tier="easy"] {
+  background:#7042a1;color:#fff;
+}
+.arena-stage[data-phase="BOARD"] .point-strip > div > button[data-used="false"][data-tier="medium"] {
+  background:#5e3591;color:#fff;
+}
+.arena-stage[data-phase="BOARD"] .point-strip > div > button[data-used="false"][data-tier="hard"] {
+  background:#42206b;color:#ffe16a;
+}
+.arena-stage[data-phase="BOARD"] .point-strip > div > button[data-used="true"] {
+  background:#e8e4dc;color:#50475a;box-shadow:none!important;border-color:#a29aaf;
+}
+.arena-stage .board-point-value {
+  display:flex;align-items:center;justify-content:center;gap:3px;
+  font-size:clamp(1rem,1.8vw,1.6rem);
+  font-weight:900;white-space:nowrap;
+}
+.arena-stage .board-used-mark { font-size:.7em;color:#276e4b; }
+.arena-stage .board-point-status {
+  font-size:clamp(.6rem,.85vw,.78rem);line-height:1.25;max-width:100%;
+  overflow-wrap:anywhere;text-align:center;
+}
+.arena-stage .arena-team-card {
+  min-width:0;position:relative;overflow:hidden;
+  border:2px solid #1f112e35;box-shadow:0 2px 0 #1f112e26;
+  border-inline-start:5px solid var(--team-color);
+  border-radius:var(--yh-radius-control);background:#fffdf7;
+}
+.arena-stage .score-teams > .arena-team-card[data-turn="true"] {
+  border-color:var(--team-color)!important;
+  box-shadow:0 0 0 2px #fffdf7,0 0 0 4px var(--team-color)!important;
+  background:#fffdf7;
+}
+.arena-stage .arena-team-name {
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:0;text-align:center;font-weight:900;font-size:clamp(.85rem,1.25vw,1.1rem);
+  line-height:1.4;margin-bottom:4px;
+}
+.arena-stage .arena-team-name span {overflow-wrap:anywhere;min-width:0;}
+.arena-stage .arena-team-name i {width:11px;height:11px;flex:none;border:1px solid #21152e;border-radius:50%;background:var(--team-color);}
+.arena-stage .arena-team-turn {
+  text-align:center;font-size:.68rem;font-weight:900;line-height:1.4;color:#63349b;
+}
+.arena-stage .score-number {font-weight:900;line-height:1.15;white-space:nowrap;}
+.arena-stage .round-meta-bar {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:8px;padding-bottom:10px;border-bottom:1px solid #1f112e26;
+}
+.arena-stage .round-meta-tags {min-width:0;flex:1;}
+.arena-stage .round-points-badge {
+  flex:none;padding:6px 12px;color:#24152e;background:#ffe16a;
+  border:2px solid var(--yh-outline);border-radius:10px;
+  box-shadow:0 2px 0 var(--yh-outline);font-size:clamp(1rem,1.8vw,1.5rem);
+}
+.arena-stage[data-question-scene="true"] .question-frame,
+.arena-stage[data-question-scene="true"] .award-panel {
+  border-radius:var(--yh-radius-panel);
+}
+.arena-stage .round-answer-label {
+  display:table;margin-inline:auto;background:#103e30;color:#fff;
+  border-radius:999px;padding:4px 12px;font-size:clamp(.8rem,1.05vw,1rem);
+}
+.arena-stage[data-question-scene="true"] .round-reveal-button {
+  min-height:48px;border-radius:var(--yh-radius-control);
+}
+.arena-stage .award-teams > button {min-height:44px;}
+.arena-stage .final-subtitle {color:#5b4b68;font-weight:800;font-size:clamp(.85rem,1.3vw,1.1rem);}
+.arena-stage .final-champion {border-radius:var(--yh-radius-panel);}
+.arena-stage .final-home-btn {min-height:48px;}
+.arena-stage[data-role="projector"] .rail-score-controls > span.w-7 {display:none;}
+.arena-stage[data-role="projector"] .point-strip button:disabled[data-used="false"] {
+  opacity:1;cursor:default;
+}
+.arena-stage[data-role="projector"] .mascot-track {display:none;}
+@media (min-width:901px) {
+  .arena-stage[data-role="projector"]:not([data-phase="FINAL"]) .arena-layout,
+  .arena-stage[data-role="projector"][data-phase="BOARD"]:has(.category-grid:is([data-count="7"],[data-count="8"])) .arena-layout {
+    display:flex;flex-direction:column;align-items:stretch;gap:12px;
+    width:100%;max-width:1480px;min-height:calc(100dvh - 40px);
+  }
+  .arena-stage[data-role="projector"]:not([data-phase="FINAL"]) .score-rail {
+    position:static;order:-1;width:100%;height:auto;min-height:0;
+    display:flex;flex-direction:row;align-items:center;gap:10px;
+    padding:10px 14px;border-radius:var(--yh-radius-card);overflow:visible;
+  }
+  .arena-stage[data-role="projector"] .score-rail .rail-top {
+    display:flex;align-items:center;gap:12px;flex:1;min-width:0;
+  }
+  .arena-stage[data-role="projector"] .score-rail .rail-top > * {margin-block:0;}
+  .arena-stage[data-role="projector"] .rail-question-header {flex:none;}
+  .arena-stage[data-role="projector"] .rail-teams-wrap {flex:1;min-width:0;}
+  .arena-stage[data-role="projector"] .score-rail .score-teams {
+    display:flex;flex-direction:row;gap:12px;align-items:stretch;
+  }
+  .arena-stage[data-role="projector"] .score-teams > .arena-team-card {
+    flex:1;min-width:0;padding:6px 10px;
+  }
+  .arena-stage[data-role="projector"] .score-number {font-size:clamp(1.4rem,2vw,2rem);}
+  .arena-stage[data-role="projector"]:not([data-phase="FINAL"]) .arena-main {
+    width:100%;min-height:0;flex:1;padding-inline:0;
+  }
+  .arena-stage[data-role="projector"][data-question-scene="true"] .round-scene {
+    width:100%;max-width:1120px;margin-inline:auto;
+  }
+  .arena-stage[data-role="projector"][data-question-scene="true"] .question-stage-copy > p:not(.ayah),
+  .arena-stage[data-role="projector"][data-question-scene="true"] .question-face > p:not(.ayah) {
+    font-size:clamp(1.65rem,2.5vw,2.65rem);line-height:1.65;
+  }
+  .arena-stage[data-role="projector"][data-question-scene="true"] .round-scene[data-revealed="true"] .question-stage-copy > p:not(.ayah) {
+    font-size:clamp(1.3rem,1.9vw,2rem);
+  }
+  .arena-stage[data-role="projector"][data-question-scene="true"] .answer-face > p:first-of-type:not(.ayah):not([data-multiline]):not([data-grammar]) {
+    font-size:clamp(2rem,3.25vw,3.5rem);
+  }
+  .arena-stage[data-role="projector"][data-phase="BOARD"] .board-stage {padding-block:4px;}
+  .arena-stage[data-role="projector"][data-phase="BOARD"] .category-grid:is([data-count="7"],[data-count="8"]) > .category-card:nth-child(n) > :first-child {
+    height:clamp(70px,15vh,175px);
+  }
+  .arena-stage[data-role="projector"][data-phase="BOARD"] .category-grid:is([data-count="7"],[data-count="8"]) > .category-card > .category-caption {
+    min-height:0;padding:8px;gap:6px;
+  }
+}
+@media (max-width:640px) {
+  .arena-stage .board-point-value {font-size:clamp(.75rem,3.4vw,1.1rem);}
+  .arena-stage .board-point-status {font-size:.6rem;}
+  .arena-stage .round-meta-bar {gap:6px;}
+  .arena-stage .round-points-badge {padding:4px 8px;}
+  .arena-stage[data-question-scene="true"] .round-reveal-button {max-width:100%;min-width:0;width:100%;padding-inline:12px;}
+  .arena-stage[data-role="projector"] .score-rail .score-teams {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+}
