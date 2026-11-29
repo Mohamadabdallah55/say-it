@@ -429,6 +429,12 @@ export function GameArena({
   const [correction, setCorrection] = useState<{ resultId: string; teamId?: string | null } | null>(null);
   const [correcting, setCorrecting] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'leave' | 'end' | null>(null);
+  const confirmationRef = useRef<HTMLDialogElement | null>(null);
+  const sharePending = useRef(false);
+  useEffect(() => {
+    if (confirmAction && confirmationRef.current && !confirmationRef.current.open) confirmationRef.current.showModal();
+  }, [confirmAction]);
   const [shareBundle, setShareBundle] = useState<ShareBundle | null>(null);
   const [multiSelectedTeams, setMultiSelectedTeams] = useState<string[]>([]);
   const [memoryReviewVisible, setMemoryReviewVisible] = useState(true);
@@ -456,10 +462,14 @@ export function GameArena({
     let mounted = true;
     let refreshing = false;
     let hasSnapshot = false;
+    let socketConnected = false;
+    let socketSnapshot = false;
+    let lastHttpCheck = 0;
     let request: AbortController | undefined;
     const loadState = async () => {
       if (!mounted || refreshing || navigator.onLine === false) return;
       refreshing = true;
+      lastHttpCheck = Date.now();
       const controller = new AbortController();
       request = controller;
       const timeout = window.setTimeout(() => controller.abort(), 10000);
@@ -473,7 +483,7 @@ export function GameArena({
           setNowMs(Date.now());
           hasSnapshot = true;
           setError(null);
-          setState(current => current && current.updatedAt > data.state.updatedAt ? current : data.state);
+          setState(current => current && current.updatedAt >= data.state.updatedAt ? current : data.state);
         }
       } catch (err) {
         if (mounted && !hasSnapshot) setError(err instanceof Error ? err.message : 'خطأ في الاتصال.');
@@ -485,7 +495,12 @@ export function GameArena({
     };
     void loadState();
     const reconnect = () => { if (!document.hidden) void loadState(); };
-    const fallbackTimer = window.setInterval(reconnect, 12000);
+    // With a confirmed live socket, retain a slow safety check for half-open connections.
+    const fallbackTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      const interval = socketConnected && socketSnapshot ? 60000 : 12000;
+      if (Date.now() - lastHttpCheck >= interval) void loadState();
+    }, 12000);
     window.addEventListener('online', reconnect);
     document.addEventListener('visibilitychange', reconnect);
 
@@ -496,16 +511,23 @@ export function GameArena({
       try {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'STATE_SYNC') {
+          socketSnapshot = true;
           hasSnapshot = true;
           setError(null);
           setNowMs(Date.now());
           const next = msg.payload as ArenaState;
-          setState(current => current && current.updatedAt > next.updatedAt ? current : next);
+          setState(current => current && current.updatedAt >= next.updatedAt ? current : next);
         } else if (msg.type === 'COMMAND_ERROR' || msg.type === 'ERROR') {
           setCommandError(msg.error);
         }
       } catch {
         // ignore
+      }
+    }, connected => {
+      socketConnected = connected;
+      if (!connected) {
+        socketSnapshot = false;
+        if (mounted && !document.hidden && Date.now() - lastHttpCheck >= 12000) void loadState();
       }
     });
 
@@ -838,12 +860,22 @@ export function GameArena({
 
   const openShareModal = async () => {
     setShareOpen(true);
-    if (!shareBundle && isHost && token) {
-      const res = await fetch(
-        `/api/rooms/${encodeURIComponent(roomCode)}/share?token=${encodeURIComponent(token)}`,
-      );
-      const data = await res.json();
-      if (res.ok && data.share) setShareBundle(data.share);
+    if (!shareBundle && isHost && token && !sharePending.current) {
+      sharePending.current = true;
+      try {
+        const res = await fetch(
+          `/api/rooms/${encodeURIComponent(roomCode)}/share?token=${encodeURIComponent(token)}`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+        const data = await res.json();
+        if (res.ok && data.share) setShareBundle(data.share);
+        else { setShareOpen(false); setCommandError('تعذر تحميل رموز المشاركة. حاول مرة أخرى.'); }
+      } catch {
+        setShareOpen(false);
+        setCommandError('تعذر تحميل رموز المشاركة. حاول مرة أخرى.');
+      } finally {
+        sharePending.current = false;
+      }
     }
   };
 
@@ -2400,7 +2432,7 @@ export function GameArena({
 
                 <button
                   type="button"
-                  onClick={() => sendCommand('END_MATCH')}
+                  onClick={() => { soundFX.playClick(); setConfirmAction('end'); }}
                   title="إنهاء المباراة وعرض النتائج"
                   aria-label="إنهاء المباراة"
                   className="w-8 h-8 rounded-xl hover:bg-[#FFE5E7] flex items-center justify-center text-[#1F112E] hover:text-[#F05B63] cursor-pointer"
@@ -2410,7 +2442,7 @@ export function GameArena({
 
                 <button
                   type="button"
-                  onClick={onExitToHome}
+                  onClick={() => { soundFX.playClick(); setConfirmAction('leave'); }}
                   title={`خروج للرئيسية (${state.roomCode})`}
                   aria-label="العودة للرئيسية"
                   className="w-8 h-8 rounded-xl hover:bg-black/5 flex items-center justify-center text-[#1F112E] cursor-pointer"
@@ -2426,6 +2458,28 @@ export function GameArena({
           </div>
         </aside>
       </div>
+
+      {confirmAction && (
+        <dialog
+          ref={confirmationRef}
+          className="yh-match-confirm"
+          aria-labelledby="yh-match-confirm-title"
+          onCancel={event => { event.preventDefault(); setConfirmAction(null); }}
+        >
+          <h2 id="yh-match-confirm-title">
+            {confirmAction === 'leave' ? 'هل تريد مغادرة اللعبة؟' : 'هل تريد إنهاء المباراة؟'}
+          </h2>
+          <div className="yh-match-confirm-actions">
+            <button type="button" className="yh-match-confirm-cancel" autoFocus onClick={() => { soundFX.playClick(); setConfirmAction(null); }}>إلغاء</button>
+            <button type="button" className="yh-match-confirm-danger" onClick={() => {
+              const action = confirmAction;
+              setConfirmAction(null);
+              if (action === 'leave') onExitToHome();
+              else void sendCommand('END_MATCH');
+            }}>{confirmAction === 'leave' ? 'مغادرة' : 'إنهاء'}</button>
+          </div>
+        </dialog>
+      )}
 
       {correction && previousAnswer && (
         <dialog
