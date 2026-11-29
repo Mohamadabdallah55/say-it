@@ -562,7 +562,12 @@ export function GameArena({
       if (state.phase === 'LIFELINE_PICK') soundFX.playCardDeal();
       if (state.phase === 'REVEAL' && !hasSpokenAnswer) soundFX.playReveal();
       if (state.phase === 'TIME_UP') soundFX.playTimeUp();
-      if (state.phase === 'FINAL') soundFX.playVictory();
+      if (state.phase === 'FINAL') {
+        const scores = state.teams.map(team => team.score);
+        const top = Math.max(...scores);
+        if (scores.filter(score => score === top).length > 1) soundFX.playTie();
+        else soundFX.playVictory();
+      }
       if ((previous.phase === 'BOARD' || previous.phase === 'LIFELINE_PICK') &&
           (state.phase === 'PLAYING' || state.phase === 'QUESTION_READY')) {
         soundFX.playQuestionOpen();
@@ -575,6 +580,7 @@ export function GameArena({
       else if (changes.some(change => change > 0)) soundFX.playCorrect();
       else if (changes.some(change => change < 0)) soundFX.playFoul();
       else soundFX.playTurnPass();
+      if (!state.lastAward.corrected && changes.some(change => change !== 0)) soundFX.playPoints(.42);
     }
     lastSceneRef.current = scene;
   }, [state, isHost, localAudio]);

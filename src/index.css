@@ -2076,3 +2076,34 @@
   .yh-match-confirm h2{margin-bottom:20px;}
   .yh-match-confirm-actions button{min-height:52px;}
 }
+
+/* Gameplay feedback palette: independently styled controls; no category or layout changes. */
+.arena-stage {
+  --yh-feedback-yellow: linear-gradient(180deg,#ffea8f 0%,#ffde59 38%,#e9c52f 100%);
+  --yh-feedback-purple: linear-gradient(180deg,#9a72d3 0%,#7a52b3 42%,#5b3a8c 100%);
+  --yh-feedback-dark: linear-gradient(180deg,#4b3562 0%,#3c294c 40%,#2d1d3a 100%);
+  --yh-feedback-green: linear-gradient(180deg,#5cc48d 0%,#2fa36b 42%,#1e6e47 100%);
+  --yh-feedback-red: linear-gradient(180deg,#f58272 0%,#e4523f 42%,#c43f2e 100%);
+}
+.arena-stage[data-phase="BOARD"] .point-strip button:first-child:not([data-used="true"]):not(:disabled) {
+  background:var(--yh-feedback-purple);
+  box-shadow:0 3px 0 #3e2766,0 5px 0 #0b0410,inset 0 1px 0 #ffffff4d;
+}
+.arena-stage[data-phase="BOARD"] .point-strip button:first-child:not([data-used="true"]):active:not(:disabled) {
+  transform:translateY(2px);box-shadow:0 1px 0 #3e2766,0 3px 0 #0b0410,inset 0 1px 0 #ffffff4d;
+}
+.arena-stage .round-reveal-button {background:var(--yh-feedback-purple);}
+.arena-stage[data-question-scene=true] .answer-face {background:var(--yh-feedback-green);}
+.arena-stage[data-question-scene=true] .score-rail {background:linear-gradient(180deg,#fffcf2 0%,#fff8e6 40%,#f3e9d0 100%);}
+.arena-stage .board-heading .round-edge-change b {background:var(--yh-feedback-green);}
+.arena-stage .board-heading .round-edge-change[data-negative=true] b {background:var(--yh-feedback-red);}
+.yh-score-amount {background:linear-gradient(180deg,#5cc48d 0%,#2fa36b 42%,#1e6e47 100%);box-shadow:0 4px #14512f,inset 0 1px 0 #ffffff4d;}
+.yh-score-card[data-result=loss] .yh-score-amount {background:linear-gradient(180deg,#f58272 0%,#e4523f 42%,#c43f2e 100%);box-shadow:0 4px #8e2a1e,inset 0 1px 0 #ffffff4d;}
+.yh-match-confirm {background:linear-gradient(180deg,#fffcf2 0%,#fff8e6 40%,#f3e9d0 100%);}
+.yh-match-confirm-cancel {background:linear-gradient(180deg,#4b3562 0%,#3c294c 40%,#2d1d3a 100%);box-shadow:0 3px #20112d,0 5px #0b0410,inset 0 1px 0 #ffffff4d;}
+.yh-match-confirm-danger {background:linear-gradient(180deg,#f58272 0%,#e4523f 42%,#c43f2e 100%);box-shadow:0 3px #8e2a1e,0 5px #0b0410,inset 0 1px 0 #ffffff4d;}
+@media(prefers-reduced-motion:no-preference) {
+  .yh-match-confirm[open] {animation:yh-feedback-dialog-in 250ms cubic-bezier(.2,.8,.25,1) both;}
+  .arena-stage .point-strip button:first-child:not([data-used="true"]) {transition:transform 120ms ease,box-shadow 120ms ease;}
+}
+@keyframes yh-feedback-dialog-in {from{opacity:0;transform:translateY(9px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
