@@ -2813,3 +2813,67 @@
   .arena-stage[data-question-scene="true"] .round-reveal-button {max-width:100%;min-width:0;width:100%;padding-inline:12px;}
   .arena-stage[data-role="projector"] .score-rail .score-teams {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 }
+
+
+/* Final integration / phase 6: prevent narrow-screen clipping and keep
+   feedback visible at the place where the user is selecting categories. */
+.game-lobby .lobby-category-notice {
+  display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+  margin-top:6px;padding:8px 10px;border:1px solid #63349b55;
+  border-radius:9px;background:#f0e6ff;color:#321b4f;font-weight:750;
+  font-size:.78rem;line-height:1.55;
+}
+.game-lobby .lobby-category-notice > span {
+  min-width:0;overflow-wrap:anywhere;max-height:4.7em;overflow-y:auto;
+}
+.game-lobby .lobby-category-notice > button {
+  flex:none;width:26px;height:26px;display:grid;place-items:center;cursor:pointer;
+}
+.game-lobby .lobby-library-tray > span {
+  flex-shrink:0;max-width:calc(100% - 12px);
+}
+.game-lobby .lobby-library .lobby-flat-controls > div:first-child {
+  pointer-events:none;
+}
+.game-lobby .lobby-library .lobby-flat-info {pointer-events:auto;}
+.game-lobby .lobby-library .lobby-flat-card > button:focus-visible {
+  outline:3px solid #63349b;outline-offset:-4px;
+}
+.game-lobby .lobby-library-tabs [role="tab"]:focus-visible,
+.game-lobby .lobby-library-clear-search:focus-visible {
+  outline:2px solid #63349b;outline-offset:2px;
+}
+.arena-stage[data-role="projector"] .score-rail .rail-actions {display:none;}
+.arena-stage .rail-score-controls {min-width:0;}
+.arena-stage .rail-score-controls > button {flex:none;}
+.arena-stage .round-meta-tags > span {max-width:100%;overflow-wrap:anywhere;}
+@media(max-width:640px){
+  .arena-stage[data-phase="BOARD"] .category-grid[data-count="7"],
+  .arena-stage[data-phase="BOARD"] .category-grid[data-count="8"] {
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+  }
+  .arena-stage[data-phase="BOARD"] .category-grid:is([data-count="7"],[data-count="8"]) > .category-card:nth-child(n) {
+    grid-column:span 1;min-width:0;
+  }
+  .arena-stage[data-phase="BOARD"] .category-grid[data-count="7"] > .category-card > .category-caption {
+    padding-inline:6px;
+  }
+  .arena-stage[data-phase="BOARD"] .point-strip > div > button:first-child {
+    padding-inline:1px;
+  }
+  .arena-stage[data-phase="BOARD"] .board-point-value {
+    font-size:clamp(.72rem,3vw,1rem);
+  }
+  .arena-stage .score-teams > .arena-team-card {padding-inline:6px;}
+  .arena-stage .rail-score-controls {gap:5px;}
+  .arena-stage .score-number {font-size:clamp(1rem,5vw,1.5rem);}
+  .game-lobby .lobby-library .lobby-flat-controls {
+    gap:3px;flex-wrap:wrap;
+  }
+  .game-lobby .lobby-match-summary {padding-inline:10px;}
+}
+@media(max-width:360px){
+  .arena-stage[data-phase="BOARD"] .category-grid[data-count] {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
