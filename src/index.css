@@ -2045,3 +2045,34 @@
     gap: 10px;
   }
 }
+
+
+/* Match confirmation dialog */
+.yh-match-confirm {
+  position:fixed; inset:0; margin:auto; width:min(456px,calc(100vw - 32px));
+  max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px);
+  box-sizing:border-box; padding:28px; background:#fcf6e5; color:#21152e;
+  border:2.5px solid #21152e; border-radius:28px;
+  box-shadow:0 4px 0 #d7c7a9,0 7px 0 #21152e;
+  text-align:center; direction:rtl; overflow:auto;
+}
+.yh-match-confirm::backdrop {background:rgba(33,21,46,.43);}
+.yh-match-confirm h2 {
+  margin:0 0 30px; font-size:clamp(1.1rem,2vw,1.35rem);
+  font-weight:900; line-height:1.5;
+}
+.yh-match-confirm-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+.yh-match-confirm-actions button {
+  border:2.5px solid #21152e;border-radius:16px; min-height:64px;
+  padding:12px 8px;color:#fff;font-weight:900;font-size:1.05rem;
+  cursor:pointer; touch-action:manipulation;
+}
+.yh-match-confirm-cancel {background:linear-gradient(#4e3866,#2b1d3c);box-shadow:0 5px #170f20;}
+.yh-match-confirm-danger {background:linear-gradient(#f87767,#c83c28);box-shadow:0 5px #8e251a;}
+.yh-match-confirm-actions button:active {transform:translateY(2px);box-shadow:none;}
+.yh-match-confirm-actions button:focus-visible {outline:3px solid #7850b3;outline-offset:4px;}
+@media(max-width:480px){
+  .yh-match-confirm{padding:22px 18px;border-radius:22px;}
+  .yh-match-confirm h2{margin-bottom:20px;}
+  .yh-match-confirm-actions button{min-height:52px;}
+}
