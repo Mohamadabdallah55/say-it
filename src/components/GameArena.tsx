@@ -1056,7 +1056,7 @@ export function GameArena({
                     <span>{edgeCommentary.text}</span>
                   </div>
                 )}
-                <div className="turn-ticket" key={currentTeam?.id}><Flag size={18} aria-hidden="true" /><span>دور {currentTeam?.name}</span><i style={{ backgroundColor: currentTeam?.color }} aria-hidden="true" /></div>
+                <div className="turn-ticket" key={currentTeam?.id}><Flag size={18} /> دور {currentTeam?.name}</div>
               </div>
 
                 <div className="category-grid" data-count={state.categories.length}>
@@ -1071,7 +1071,7 @@ export function GameArena({
                   return (
                     <div
                       key={cat.id}
-                      className="category-card game-card-frame rounded-2xl overflow-hidden flex flex-col justify-between"
+                      className={`category-card game-card-frame rounded-2xl overflow-hidden flex flex-col justify-between transition`}
                     >
                       <CategoryArtwork key={cat.coverImageUrl || cat.id} categoryId={cat.id} coverImageUrl={cat.coverImageUrl} iconKey={cat.iconKey} accentColor={cat.accentColor} topic={cat.name} coverage={cat.topicCoverage} />
                       <span className="board-category-tab" aria-hidden="true" style={{ backgroundColor: cat.accentColor }} />
@@ -1099,7 +1099,6 @@ export function GameArena({
                                   type="button"
                                   disabled={!isHost || tile.used || Boolean(tile.ownerTeamId && tile.ownerTeamId !== currentTeam.id)}
                                   data-used={tile.used}
-                                  data-tier={tile.difficulty}
                                   aria-label={title + ' · ' + tile.points + ' نقطة' + (tile.used ? ' · مستهلك' : '')}
                                   onClick={() => {
                                     soundFX.playClick();
@@ -1115,11 +1114,11 @@ export function GameArena({
                                           : 'bg-[#42206B] text-[#FFD95A]'
                                   }`}
                                 >
-                                  <span className="board-point-value tabular-nums leading-none">
-                                    {tile.used && <span aria-hidden="true" className="board-used-mark">✓</span>}{tile.points}
+                                  <span className="text-lg md:text-xl tabular-nums leading-none">
+                                    {tile.used ? '✓ ' : ''}{tile.points}
                                   </span>
-                                  <span className="board-point-status font-bold mt-0.5">
-                                    {winnerTeam ? winnerTeam.name : tile.skipped ? 'مُتخطّى' : tile.used ? 'مستهلك' : tierLabel}
+                                  <span className="text-[11px] font-bold opacity-90 mt-0.5">
+                                    {winnerTeam ? winnerTeam.name : tile.skipped ? 'مُتخطّى' : tierLabel}
                                   </span>
                                 </button>
 
@@ -1219,8 +1218,8 @@ export function GameArena({
 
                 <div className="question-frame rounded-2xl border-[2.5px] border-[#1F112E] p-5 md:p-8 shadow-[0_5px_0_#1F112E] space-y-5">
                   {/* Card Meta Header: [Category Pill] [Difficulty Pill] on right, [Points] on left */}
-                  <div className="round-meta-bar">
-                    <div className="round-meta-tags flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-2 rounded-xl border-2 border-[#1F112E] bg-white px-3 py-1 text-xs md:text-sm font-black text-[#1F112E] shadow-[0_2px_0_#1F112E]">
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-[#1F112E]/30"
@@ -1271,7 +1270,7 @@ export function GameArena({
                       )}
                     </div>
 
-                    <span className="round-points-badge font-display font-black tabular-nums">
+                    <span className="font-display font-black text-lg md:text-2xl text-[#1F112E] tabular-nums">
                       {roundMeta.categoryId === 'cat_clarify_image' ? roundMeta.effectivePoints : roundMeta.basePoints} نقطة
                     </span>
                   </div>
@@ -1720,7 +1719,7 @@ export function GameArena({
                     const isExplanationAyah = !isEnglishRound && isAyahText(roundMeta.explanation, roundMeta.categoryId);
                     return (
                     <div className="answer-face space-y-2.5">
-                      <span className="round-answer-label font-display font-bold">
+                      <span className="text-xs md:text-sm font-display font-bold text-white/90 block">
                         {roundMeta.categoryId === GUESS_PRICE_CATEGORY.id
                           ? 'السعر الحقيقي في الأردن — الأقرب يفوز'
                           : 'الإجابة الصحيحة'}
@@ -2149,7 +2148,6 @@ export function GameArena({
               <header className="final-results-header">
                 <span className="final-cup" aria-hidden="true">🏆</span>
                 <h1 id="final-title">انتهت اللعبة!</h1>
-                <p className="final-subtitle">النتائج النهائية</p>
               </header>
               {sortedStandings.filter(t=>t.score===sortedStandings[0]?.score).map(team=>(
                 <article className="final-champion" key={team.id} style={{outlineColor:team.color}}>
@@ -2275,18 +2273,20 @@ export function GameArena({
                       data-round-change={recentAward?.changes[team.id]
                         ? (recentAward.changes[team.id] > 0 ? 'gain' : 'loss')
                         : undefined}
-                      className={`arena-team-card bg-white rounded-2xl px-3 py-2.5 ${
+                      className={`bg-white rounded-2xl px-3 py-2.5 transition ${
                         isTurn
                           ? 'border-[2.5px] ring-2 ring-offset-2 ring-[#FAF7EE] shadow-[0_3px_0_rgba(31,17,46,0.16)]'
                           : 'border-2 border-[#1F112E]/35'
                       }`}
-                      style={{ '--team-color': team.color } as CSSProperties}
+                      style={
+                        isTurn
+                          ? { borderColor: team.color, boxShadow: `0 0 0 2px ${team.color}` }
+                          : undefined
+                      }
                     >
-                      <div className="arena-team-name">
-                        <i aria-hidden="true" />
-                        <span>{team.name}</span>
+                      <div className="text-center font-display font-black text-sm md:text-base text-[#1F112E] truncate mb-1.5">
+                        {team.name}
                       </div>
-                      {isTurn && <div className="arena-team-turn">صاحب الدور</div>}
 
                       <div className="rail-score-controls flex items-center justify-center gap-3">
                         {isHost ? (
@@ -2308,7 +2308,7 @@ export function GameArena({
                           <span className="w-7" />
                         )}
 
-                        <ScoreCounter score={team.score} reduced={!animateRound}/>
+                        <ScoreCounter score={team.score} reduced={state.settings.reducedMotion}/>
 
                         {isHost ? (
                           <button
@@ -2337,7 +2337,7 @@ export function GameArena({
           </div>
 
           {/* Bottom Mascot + Compact Utility Bar (matches Screenshots 1, 2, 3) */}
-          {isHost && !smallScreen && <div className="mascot-track">
+          <div className="mascot-track">
                 <CornerStarMascot celebrating={Boolean(recentAward && Object.values(recentAward.changes).some(n=>n>0) && nowMs-recentAward.at<1500)}
                   disappointed={Boolean(recentAward && Object.values(recentAward.changes).some(n=>n<0) && !Object.values(recentAward.changes).some(n=>n>0) && nowMs-recentAward.at<1500)}
                   reducedMotion={!animateRound}
@@ -2345,7 +2345,7 @@ export function GameArena({
                   commentaryId={state.commentary?.id}
                   commentaryMode={state.settings.commentaryMode}
                 />
-          </div>}
+          </div>
           <div className="rail-actions space-y-2 pt-2">
             {isHost && (
               <div className="flex items-end justify-between gap-2">
@@ -2405,9 +2405,7 @@ export function GameArena({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm('هل تريد إنهاء المباراة الآن وعرض النتائج؟')) void sendCommand('END_MATCH');
-                  }}
+                  onClick={() => sendCommand('END_MATCH')}
                   title="إنهاء المباراة وعرض النتائج"
                   aria-label="إنهاء المباراة"
                   className="w-8 h-8 rounded-xl hover:bg-[#FFE5E7] flex items-center justify-center text-[#1F112E] hover:text-[#F05B63] cursor-pointer"
