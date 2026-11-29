@@ -199,6 +199,7 @@ export function LobbySetup({
   const [selectedDrawerOpen, setSelectedDrawerOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [categoryNotice, setCategoryNotice] = useState<string | null>(null);
   const [focusedMenuGroup, setFocusedMenuGroup] = useState<'all' | CategoryMenuId>('all');
   const [headerStickyTop, setHeaderStickyTop] = useState<number>(72);
   const categoriesTopRef = useRef<HTMLDivElement | null>(null);
@@ -464,20 +465,22 @@ export function LobbySetup({
   };
 
   const toggleCustomCategory = (catId: string) => {
-    if (customCategories.includes(catId)) soundFX.playDeselect();
-    else if (customCategories.length < 8) soundFX.playSelect();
-    else soundFX.playClick();
+    // A saved bank is a separate selection. Do not resurrect old custom picks.
+    const current = selectedDeckId === 'curated_custom' ? customCategories : [];
+    const removing = current.includes(catId);
+    if (!removing && current.length >= 8) {
+      soundFX.playClick();
+      setCategoryNotice('اخترت 8 فئات. أزل فئة أولًا لتتمكن من اختيار غيرها.');
+      return;
+    }
+    if (removing) soundFX.playDeselect(); else soundFX.playSelect();
+    setCategoryNotice(null);
     setSelectedDeckId('curated_custom');
     setError(null);
-    setCustomCategories((prev) => {
-      if (prev.includes(catId)) {
-        return prev.filter((id) => id !== catId);
-      }
-      if (prev.length >= 8) {
-        setInfoTip('الحد الأقصى للوحة هو 8 فئات.');
-        return prev;
-      }
-      return [...prev, catId];
+    setCustomCategories(prev => {
+      const ids = selectedDeckId === 'curated_custom' ? prev : [];
+      if (ids.includes(catId)) return ids.filter(id => id !== catId);
+      return ids.length >= 8 ? ids : [...ids, catId];
     });
   };
 
@@ -486,6 +489,7 @@ export function LobbySetup({
     setSelectedDeckId('curated_custom');
     setCategoryTab('official');
     setCustomCategories([]);
+    setCategoryNotice(null);
     setSelectedDrawerOpen(false);
     setError(null);
   };
@@ -639,6 +643,9 @@ export function LobbySetup({
     setSelectedDeckId('curated_custom');
     setCategoryTab('official');
     setCustomCategories(pool.slice(0, 6));
+    setFocusedMenuGroup('all');
+    setSearchQuery('');
+    setCategoryNotice(null);
     setError(null);
   };
 
@@ -820,6 +827,9 @@ export function LobbySetup({
                     setSelectedDeckId('curated_custom');
                     setCustomCategories(CLASSIC_CATEGORY_IDS);
                     setCategoryTab('official');
+                    setFocusedMenuGroup('all');
+                    setSearchQuery('');
+                    setCategoryNotice(null);
                   }}
                   className="lobby-touch-target game-btn-3d bg-[#FFFDF7] hover:bg-[#EDE7F6] text-[#1F112E] px-3 py-2 rounded-xl font-display font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -848,7 +858,11 @@ export function LobbySetup({
                   onClick={() => {
                     soundFX.playClick();
                     setSelectedDeckId('curated_custom');
+                    if (isClassicPresetActive || selectedDeckId !== 'curated_custom') setCustomCategories([]);
                     setCategoryTab('official');
+                    setFocusedMenuGroup('all');
+                    setSearchQuery('');
+                    setCategoryNotice(null);
                   }}
                   className="lobby-match-segment-option" aria-pressed={selectedDeckId === 'curated_custom' && !isClassicPresetActive}
                 >
@@ -862,6 +876,9 @@ export function LobbySetup({
                     setSelectedDeckId('curated_custom');
                     setCustomCategories(CLASSIC_CATEGORY_IDS);
                     setCategoryTab('official');
+                    setFocusedMenuGroup('all');
+                    setSearchQuery('');
+                    setCategoryNotice(null);
                   }}
                   className="lobby-match-segment-option" aria-pressed={isClassicPresetActive}
                 >
@@ -1237,6 +1254,12 @@ export function LobbySetup({
                 {visibleCategoryCount} من {selectableCategories.length} فئة
                 {focusedMenuGroup !== 'all' && ' · ضمن القائمة المختارة'}
               </p>
+              {categoryNotice && (
+                <div className="lobby-category-notice" role="status">
+                  <span>{categoryNotice}</span>
+                  <button type="button" onClick={() => setCategoryNotice(null)} aria-label="إغلاق التنبيه"><X size={15} /></button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1375,16 +1398,15 @@ export function LobbySetup({
                             >
                               {/* Category information and remaining question counter */}
                               <div className="lobby-flat-controls absolute z-20 flex items-start justify-between gap-1 pointer-events-none">
-                                <div className="flex items-center gap-1.5 pointer-events-auto">
+                                <div className="flex items-center gap-1.5 pointer-events-none">
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setInfoTip(
-                                        `${cat.name}: ${cat.description || 'أسئلة متنوعة'} · المستهلك: ${stats.playedCount} من ${stats.totalCount} سؤال (${stats.totalCount > 0 ? `باقي ${stats.remainingCount} سؤال` : 'فئة جديدة'})${stats.cycleCount > 0 ? ` · الدورة ${stats.cycleCount + 1}` : ''}`,
-                                      )
-                                    }
+                                    onClick={() => {
+                                      soundFX.playDialog();
+                                      setCategoryNotice(`${cat.name}: ${cat.description || 'أسئلة متنوعة'} · المستهلك: ${stats.playedCount} من ${stats.totalCount} سؤال (${stats.totalCount > 0 ? `باقي ${stats.remainingCount} سؤال` : 'فئة جديدة'})${stats.cycleCount > 0 ? ` · الدورة ${stats.cycleCount + 1}` : ''}`);
+                                    }}
                                     aria-label={`تفاصيل ${cat.name}`}
-                                    className="lobby-flat-info rounded-full bg-[#2879b8] border-2 border-white text-white flex items-center justify-center cursor-pointer shadow-sm"
+                                    className="pointer-events-auto lobby-flat-info rounded-full bg-[#2879b8] border-2 border-white text-white flex items-center justify-center cursor-pointer shadow-sm"
                                   >
                                     <Info className="w-4 h-4" />
                                   </button>
