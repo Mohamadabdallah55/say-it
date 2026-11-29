@@ -172,6 +172,8 @@ export function LobbySetup({
     'double_points',
   ]);
   const [cardMode, setCardMode] = useState<'shared' | 'individual'>('shared');
+  const [cardInfo, setCardInfo] = useState<LifelineType | null>(null);
+  const activeCardInfo = SELECTABLE_POWER_CARDS.find(card => card.key === cardInfo);
   const [editingCardTeam, setEditingCardTeam] = useState(0);
   const editingTeamIndex = Math.min(editingCardTeam, teams.length - 1);
   const displayedCards = cardMode === 'individual' ? teams[editingTeamIndex]?.selectedCards ?? cards : cards;
@@ -180,6 +182,8 @@ export function LobbySetup({
     : cards.length;
   const lifelinesEnabled = maxLifelinesPerTeam > 0;
   const changeCardMode = (mode: 'shared' | 'individual') => {
+    if (mode === cardMode) return;
+    soundFX.playClick();
     if (mode === 'individual') {
       setTeams(prev => prev.map(t => ({ ...t, selectedCards: t.selectedCards ?? [...cards] })));
       setEditingCardTeam(0);
@@ -667,13 +671,15 @@ export function LobbySetup({
         {/* Panels 1 & 2: Two Equal-Height Desktop Columns */}
         <div className="lobby-setup-grid">
           {/* Panel 1 (RTL Right): الفرق + ملخص اللوحة الجاهزة */}
-          <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-start gap-4">
-            <span className="shannes-step-badge absolute -top-4 left-5">1</span>
-
+          <section className="lobby-panel shannes-panel lobby-match-panel lobby-teams-panel">
             <div>
-
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h1 className="font-display font-black text-2xl text-[#1F112E]">الفرق</h1>
+            <div className="lobby-match-heading">
+              <span className="shannes-step-badge" aria-hidden="true">1</span>
+              <div className="lobby-match-heading-copy">
+                <h1>الفرق</h1>
+                <p>سمِّ الفرق واختر ألوانها</p>
+              </div>
+              <span className="lobby-match-count" dir="ltr">{teams.length}/{lockedTeamCount || 4}</span>
               {lockedTeamCount && (
                 <span className="text-xs font-black bg-[#EDE7F6] text-[#63349B] border-2 border-[#1F112E] px-3 py-1 rounded-xl">
                   مقفل على {lockedTeamCount} فرق حسب البنك
@@ -685,12 +691,12 @@ export function LobbySetup({
               {teams.map((team, idx) => (
                 <div
                   key={idx}
-                  className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl p-3.5 space-y-2.5"
-                  style={{ borderRight: `6px solid ${team.color}` }}
+                  className="lobby-team-editor"
+                  style={{ borderInlineStartColor: team.color }}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-black text-[#1F112E]/80 whitespace-nowrap shrink-0">
-                      الفريق {idx + 1}
+                  <div className="lobby-team-name-row">
+                    <span className="lobby-team-number" style={{ backgroundColor: team.color }} aria-label={`الفريق ${idx + 1}`}>
+                      {idx + 1}
                     </span>
 
                     <input
@@ -702,7 +708,7 @@ export function LobbySetup({
                         )
                       }
                       aria-label={`اسم الفريق ${idx + 1}`}
-                      className="flex-1 bg-[#FFFDF7] border-2 border-[#1F112E] focus:border-[#63349B] rounded-xl px-3.5 py-2 font-display font-bold text-sm text-[#1F112E] outline-none"
+                      className="lobby-team-name-input"
                       placeholder={`الفريق ${idx + 1}`}
                     />
 
@@ -718,7 +724,8 @@ export function LobbySetup({
                   </div>
 
                   {/* Color Swatches */}
-                  <div className="flex items-center justify-end gap-2">
+                  <div className="lobby-team-colors" role="group" aria-label={`ألوان الفريق ${idx + 1}`}>
+                    <span className="lobby-team-colors-label">لون الفريق</span>
                     {TEAM_COLORS.map((col) => {
                       const active = team.color === col.hex;
                       return (
@@ -731,14 +738,13 @@ export function LobbySetup({
                               prev.map((t, i) => (i === idx ? { ...t, color: col.hex } : t)),
                             );
                           }}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
-                            active
-                              ? 'border-[#1F112E] ring-2 ring-offset-1 ring-[#1F112E] scale-110'
-                              : 'border-[#1F112E]/40 hover:scale-105'
-                          }`}
+                          className="lobby-team-swatch"
+                          aria-pressed={active}
                           style={{ backgroundColor: col.hex }}
                           aria-label={`لون ${col.label} للفريق ${idx + 1}`}
-                        />
+                        >
+                          {active && <Check size={15} strokeWidth={3} aria-hidden="true" />}
+                        </button>
                       );
                     })}
                   </div>
@@ -750,7 +756,7 @@ export function LobbySetup({
               <button
                 type="button"
                 onClick={handleAddTeam}
-                className="lobby-touch-target game-btn-3d w-full mt-4 bg-[#FFFDF7] text-[#1F112E] py-3 rounded-2xl font-display font-black text-[clamp(0.88rem,1vw,1rem)] flex items-center justify-center gap-2 cursor-pointer"
+                className="lobby-match-add lobby-touch-target w-full mt-3 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>إضافة فريق</span>
@@ -759,17 +765,17 @@ export function LobbySetup({
             </div>
 
             {/* 3rd Balanced Section: ملخص الجاهزية واختيارات سريعة */}
-            <div className="bg-[#F2ECE0] border-2 border-[#1F112E]/15 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+            <div className="lobby-match-summary">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="font-display font-black text-base text-[#1F112E]">
-                  ملخص الجاهزية السريع
+                  ملخص المباراة
                 </h2>
                 <span
                   className={`rounded-full border-2 border-[#1F112E] px-2.5 py-0.5 text-xs font-black ${
                     canStartMatch ? 'bg-[#E6F9F0] text-[#065F46]' : 'bg-[#FFF4D6] text-[#1F112E]'
                   }`}
                 >
-                  {canStartMatch ? 'مكتملة' : 'بانتظار الفئات'}
+                  {canStartMatch ? 'جاهزة للعب' : 'تحتاج استكمال'}
                 </span>
               </div>
 
@@ -820,15 +826,19 @@ export function LobbySetup({
           </section>
 
           {/* Panel 2 (RTL Left): إعدادات اللعبة */}
-          <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-between gap-4">
-            <span className="shannes-step-badge absolute -top-4 left-5">2</span>
-
-            <h2 className="font-display font-black text-2xl text-[#1F112E]">إعدادات اللعبة</h2>
+          <section className="lobby-panel shannes-panel lobby-match-panel lobby-options-panel">
+            <div className="lobby-match-heading">
+              <span className="shannes-step-badge" aria-hidden="true">2</span>
+              <div className="lobby-match-heading-copy">
+                <h2>إعدادات اللعبة</h2>
+                <p>حدد نوع المباراة والخيارات المساعدة</p>
+              </div>
+            </div>
 
             {/* Board / Mode Selector (3 segmented buttons matching reference) */}
             <div>
-              <span className="block text-xs font-bold text-[#1F112E]/75 mb-2">نوع اللعبة</span>
-              <div className="grid grid-cols-3 gap-2.5">
+              <span className="lobby-match-subtitle">نوع اللعبة</span>
+              <div className="lobby-match-segment" role="group" aria-label="نوع اللعبة">
                 <button
                   type="button"
                   onClick={() => {
@@ -836,11 +846,7 @@ export function LobbySetup({
                     setSelectedDeckId('curated_custom');
                     setCategoryTab('official');
                   }}
-                  className={`lobby-touch-target game-btn-3d py-2.5 px-2 rounded-xl font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] cursor-pointer ${
-                    selectedDeckId === 'curated_custom' && !isClassicPresetActive
-                      ? 'bg-[#63349B] text-white'
-                      : 'bg-[#FFFDF7] text-[#1F112E]'
-                  }`}
+                  className="lobby-match-segment-option" aria-pressed={selectedDeckId === 'curated_custom' && !isClassicPresetActive}
                 >
                   تشكيلة حرة
                 </button>
@@ -853,11 +859,7 @@ export function LobbySetup({
                     setCustomCategories(CLASSIC_CATEGORY_IDS);
                     setCategoryTab('official');
                   }}
-                  className={`lobby-touch-target game-btn-3d py-2.5 px-2 rounded-xl font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] cursor-pointer ${
-                    isClassicPresetActive
-                      ? 'bg-[#63349B] text-white'
-                      : 'bg-[#FFFDF7] text-[#1F112E]'
-                  }`}
+                  className="lobby-match-segment-option" aria-pressed={isClassicPresetActive}
                 >
                   كلاسيكي (5)
                 </button>
@@ -874,11 +876,7 @@ export function LobbySetup({
                       onGoToPdfStudio?.();
                     }
                   }}
-                  className={`lobby-touch-target game-btn-3d py-2.5 px-2 rounded-xl font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] cursor-pointer ${
-                    selectedDeckId !== 'curated_custom' && selectedDeck.sourceType === 'pdf'
-                      ? 'bg-[#63349B] text-white'
-                      : 'bg-[#FFFDF7] text-[#1F112E]'
-                  }`}
+                  className="lobby-match-segment-option" aria-pressed={selectedDeckId !== 'curated_custom' && selectedDeck.sourceType === 'pdf'}
                 >
                   بنوك PDF
                 </button>
@@ -886,8 +884,9 @@ export function LobbySetup({
             </div>
 
             {/* Clean Toggle Switches matching reference */}
-            <div className="space-y-2.5">
-              <div className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="lobby-match-switches">
+              <h3 className="lobby-match-subtitle">خيارات المباراة</h3>
+              <div className="lobby-match-switch-row">
                 <div>
                   <span className="font-display font-black text-sm text-[#1F112E] block">
                     وضع الجرس الاختياري
@@ -912,7 +911,7 @@ export function LobbySetup({
                 </button>
               </div>
 
-              <div className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+              <div className="lobby-match-switch-row">
                 <div>
                   <span className="font-display font-black text-sm text-[#1F112E] block">
                     قرمز ونقّي (تعدد الفائزين)
@@ -942,23 +941,23 @@ export function LobbySetup({
             {/* Shared power-card selection; real available and selected counts. */}
             <div className="power-card-settings" dir="rtl">
               <div className="power-card-heading">
-                <h3>البطاقات المتاحة</h3>
+                <h3>البطاقات المساعدة</h3>
                 <span dir="ltr" className="power-card-counter">{displayedCards.length} / {SELECTABLE_POWER_CARDS.length}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="نظام اختيار البطاقات">
+              <div className="lobby-match-segment lobby-card-mode" role="group" aria-label="نظام اختيار البطاقات">
                 <button type="button" aria-pressed={cardMode === 'shared'} onClick={() => changeCardMode('shared')}
-                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'shared' ? 'bg-[#FFE047]' : 'bg-white'}`}>
+                  className="lobby-match-segment-option">
                   بطاقات مشتركة
                 </button>
                 <button type="button" aria-pressed={cardMode === 'individual'} onClick={() => changeCardMode('individual')}
-                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'individual' ? 'bg-[#FFE047]' : 'bg-white'}`}>
+                  className="lobby-match-segment-option">
                   كل فريق يختار
                 </button>
               </div>
               {cardMode === 'individual' && (
-                <div className="flex flex-wrap gap-2 py-2" role="group" aria-label="اختيار الفريق">
+                <div className="lobby-card-team-tabs" role="group" aria-label="اختيار الفريق">
                   {teams.map((t, i) => (
-                    <button key={i} type="button" aria-pressed={editingTeamIndex === i} onClick={() => setEditingCardTeam(i)}
+                    <button key={i} type="button" aria-pressed={editingTeamIndex === i} onClick={() => { soundFX.playClick(); setEditingCardTeam(i); }}
                       style={{ borderColor: t.color }}
                       className={`flex-1 min-w-[100px] rounded-xl border-2 px-3 py-2 font-black text-sm ${editingTeamIndex === i ? 'bg-[#1F112E] text-white' : 'bg-white text-[#1F112E]'}`}>
                       {t.name.trim() || `الفريق ${i + 1}`} · {(t.selectedCards ?? cards).length}
@@ -979,7 +978,8 @@ export function LobbySetup({
                     <div key={card.key} className="power-card-tile" data-active={active} data-card={card.key}>
                       <button
                         type="button"
-                        onClick={() => setInfoTip(`${card.title}: ${card.rule}`)}
+                        onClick={() => { soundFX.playClick(); setCardInfo(current => current === card.key ? null : card.key); }}
+                        aria-expanded={cardInfo === card.key}
                         aria-label={`معلومات بطاقة ${card.title}`}
                         className="power-card-info"
                       >
@@ -1000,6 +1000,12 @@ export function LobbySetup({
                   );
                 })}
               </div>
+              {activeCardInfo && (
+                <div className="lobby-card-info-panel" role="status">
+                  <div><strong>{activeCardInfo.title}</strong><p>{activeCardInfo.rule}</p></div>
+                  <button type="button" aria-label="إغلاق شرح البطاقة" onClick={() => setCardInfo(null)}><X size={16} /></button>
+                </div>
+              )}
             </div>
           </section>
         </div>
@@ -1039,6 +1045,7 @@ export function LobbySetup({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
+              <span className="shannes-step-badge lobby-library-step" aria-hidden="true">3</span>
               <h2 className="font-display font-black text-2xl text-[#1F112E]">مكتبة الفئات</h2>
               <span
                 dir="ltr"
