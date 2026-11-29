@@ -1,9 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { BuzzerScreen } from './components/BuzzerScreen';
-import { GameArena } from './components/GameArena';
-import { LobbySetup } from './components/LobbySetup';
-import { SilentActingScreen } from './components/SilentActingScreen';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TitleScreen } from './components/TitleScreen';
+import { LoadingScreen } from './components/LoadingScreen';
 import {
   DEFAULT_REMOTE_DECKS_BASE_URL,
   mergeDecksWithRecovered,
@@ -21,6 +18,11 @@ import {
 } from './utils/remoteDeckSync';
 import { soundFX } from './utils/sound';
 
+// Load each game screen only when requested, rather than on every homepage visit.
+const BuzzerScreen = lazy(() => import('./components/BuzzerScreen').then(m => ({ default: m.BuzzerScreen })));
+const GameArena = lazy(() => import('./components/GameArena').then(m => ({ default: m.GameArena })));
+const LobbySetup = lazy(() => import('./components/LobbySetup').then(m => ({ default: m.LobbySetup })));
+const SilentActingScreen = lazy(() => import('./components/SilentActingScreen').then(m => ({ default: m.SilentActingScreen })));
 // Large tools are fetched only when opened, not when joining or starting a quiz.
 const AdminPanel = lazy(() => import('./components/AdminPanel').then(m => ({ default: m.AdminPanel })));
 const PdfStudio = lazy(() => import('./components/PdfStudio').then(m => ({ default: m.PdfStudio })));
@@ -63,6 +65,7 @@ function AppContent() {
   const [syncSummary, setSyncSummary] = useState<RemoteSyncSummary | null>(null);
   const [rooms, setRooms] = useState<SavedRoomSummary[]>([]);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const refreshPending = useRef<Promise<void> | null>(null);
 
   const decks = useMemo(
     () => mergeDecksWithRecovered(serverDecks, recoveredRecords, hiddenDeckIds),
@@ -90,23 +93,33 @@ function AppContent() {
     [],
   );
 
-  const refreshDecksAndRooms = useCallback(async () => {
-    try {
-      const [dRes, rRes] = await Promise.all([fetch('/api/decks'), fetch('/api/rooms')]);
-      const dData = await dRes.json();
-      const rData = await rRes.json();
-      if (dData.decks) setServerDecks(dData.decks);
-      if (rData.rooms) {
-        setRooms(
-          rData.rooms.flatMap((room: SavedRoomSummary) => {
+  const refreshDecksAndRooms = useCallback(() => {
+    // Share an in-flight refresh across navigation actions; do not cache private banks.
+    if (refreshPending.current) return refreshPending.current;
+    const refresh = async () => {
+      const readDecks = async () => {
+        const res = await fetch('/api/decks');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.decks)) setServerDecks(data.decks);
+      };
+      const readRooms = async () => {
+        const res = await fetch('/api/rooms');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.rooms)) {
+          setRooms(data.rooms.flatMap((room: SavedRoomSummary) => {
             const hostToken = room.hostToken || localStorage.getItem('yh-host-' + room.roomCode);
             return hostToken ? [{ ...room, hostToken }] : [];
-          }),
-        );
-      }
-    } catch {
-      // ignore initial offline error
-    }
+          }));
+        }
+      };
+      // A failed room request must not prevent the categories from loading.
+      await Promise.allSettled([readDecks(), readRooms()]);
+    };
+    const pending = refresh().finally(() => { refreshPending.current = null; });
+    refreshPending.current = pending;
+    return pending;
   }, []);
 
   useEffect(() => {
@@ -246,7 +259,7 @@ function AppContent() {
     url.searchParams.set('token', data.hostToken);
     window.history.replaceState({}, '', url.toString());
 
-    refreshDecksAndRooms();
+    // The saved-room list is refreshed when the player returns home or opens it.
     setScreen({
       name: 'arena',
       roomCode: data.roomCode,
@@ -423,5 +436,5 @@ function AppContent() {
 }
 
 export default function App() {
-  return <Suspense fallback={<div className="min-h-screen game-pattern-bg flex items-center justify-center p-4" role="status"><div className="game-card-frame rounded-2xl p-4 font-display font-black">جارٍ تحميل الصفحة...</div></div>}><AppContent /></Suspense>;
+  return <Suspense fallback={<LoadingScreen message="جارٍ تجهيز اللعبة..." />}><AppContent /></Suspense>;
 }
