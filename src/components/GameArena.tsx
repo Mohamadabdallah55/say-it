@@ -2337,7 +2337,7 @@ export function GameArena({
           </div>
 
           {/* Bottom Mascot + Compact Utility Bar (matches Screenshots 1, 2, 3) */}
-          <div className="mascot-track">
+          {isHost && !smallScreen && <div className="mascot-track">
                 <CornerStarMascot celebrating={Boolean(recentAward && Object.values(recentAward.changes).some(n=>n>0) && nowMs-recentAward.at<1500)}
                   disappointed={Boolean(recentAward && Object.values(recentAward.changes).some(n=>n<0) && !Object.values(recentAward.changes).some(n=>n>0) && nowMs-recentAward.at<1500)}
                   reducedMotion={!animateRound}
@@ -2345,7 +2345,7 @@ export function GameArena({
                   commentaryId={state.commentary?.id}
                   commentaryMode={state.settings.commentaryMode}
                 />
-          </div>
+          </div>}
           <div className="rail-actions space-y-2 pt-2">
             {isHost && (
               <div className="flex items-end justify-between gap-2">
@@ -2405,7 +2405,9 @@ export function GameArena({
 
                 <button
                   type="button"
-                  onClick={() => sendCommand('END_MATCH')}
+                  onClick={() => {
+                    if (window.confirm('هل تريد إنهاء المباراة الآن وعرض النتائج؟')) void sendCommand('END_MATCH');
+                  }}
                   title="إنهاء المباراة وعرض النتائج"
                   aria-label="إنهاء المباراة"
                   className="w-8 h-8 rounded-xl hover:bg-[#FFE5E7] flex items-center justify-center text-[#1F112E] hover:text-[#F05B63] cursor-pointer"
