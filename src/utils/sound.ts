@@ -5,6 +5,7 @@ class SoundManager {
   private active = true;
   private noise: AudioBuffer | null = null;
   private lastClick = -Infinity;
+  private resumePending = false;
   get enabled(){return this.active;}
   set enabled(value:boolean){
     if(this.active===value)return;
@@ -28,7 +29,10 @@ class SoundManager {
         limiter.threshold.value=-14;limiter.ratio.value=8;limiter.attack.value=.003;limiter.release.value=.09;
         this.bus.connect(limiter);limiter.connect(this.ctx.destination);
       }
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (this.ctx.state === 'suspended' && !this.resumePending) {
+        this.resumePending = true;
+        void this.ctx.resume().catch(() => {}).finally(() => { this.resumePending = false; });
+      }
       return this.ctx;
     } catch { return null; }
   }
@@ -47,15 +51,28 @@ class SoundManager {
     gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(volume,t+duration*.28);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
     source.connect(filter);filter.connect(gain);gain.connect(this.bus);source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};source.start(t);source.stop(t+duration);
   }
-  playClick(){
-    if(!this.active)return;
+  // Short interface feedback shares one throttle; round cues remain independent.
+  private allowUiCue(){
+    if(!this.active)return false;
     const now=typeof performance!=='undefined'?performance.now():Date.now();
-    if(now-this.lastClick<65)return;this.lastClick=now;
-    this.glide(910,610,.19,'triangle',.125);this.glide(245,120,.095,'sine',.10);this.sweep(.07,1800,700,.035);
+    if(now-this.lastClick<65)return false;
+    this.lastClick=now;
+    return true;
   }
-  playSelect(){this.glide(430,670,.20,'triangle',.13);this.glide(810,960,.115,'sine',.07,.07);}
-  playNavigate(){this.sweep(.33,650,2900,.10);this.glide(250,185,.29,'sine',.12);}
-  playDialog(){this.glide(590,430,.15,'triangle',.10);this.sweep(.16,2100,500,.045);}
+  playClick(){
+    if(!this.allowUiCue())return;
+    this.glide(740,440,.065,'triangle',.075);
+  }
+  playSelect(){
+    if(!this.allowUiCue())return;
+    this.glide(520,810,.10,'sine',.11);
+  }
+  playDeselect(){
+    if(!this.allowUiCue())return;
+    this.glide(580,350,.085,'triangle',.075);
+  }
+  playNavigate(){if(!this.allowUiCue())return;this.glide(450,660,.12,'sine',.075);}
+  playDialog(){if(!this.allowUiCue())return;this.glide(610,480,.11,'triangle',.075);}
   playSurprise(){this.sweep(.27,500,3200,.075);this.glide(420,550,.13,'triangle',.12);this.glide(810,1150,.22,'sine',.12,.12);}
   playCardDeal(){this.sweep(.40,2300,450,.09);this.glide(320,210,.22,'triangle',.13,.06);this.glide(710,490,.16,'sine',.07,.18);}
   playQuestionOpen(){this.sweep(.44,250,2600,.10);this.glide(270,420,.26,'triangle',.17);this.glide(565,815,.26,'sine',.13,.16);}
