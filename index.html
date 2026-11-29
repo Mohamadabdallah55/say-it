@@ -31,10 +31,21 @@
       href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Cairo:wght@700;800;900&family=Noto+Naskh+Arabic:wght@400;700&family=Rubik:wght@500;600;700;800;900&family=Scheherazade+New:wght@400;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      .yh-loading-screen{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background-color:#63349b;background-image:radial-gradient(circle,#ffffff20 1px,transparent 1.3px);background-size:14px 14px;color:#21152e;direction:rtl;font-family:Rubik,Cairo,system-ui,sans-serif}
+      .yh-loading-center{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+      .yh-loading-logo{display:grid;place-items:center;width:180px;height:98px;box-sizing:border-box;padding:12px;background:#fffdf7;border:2.5px solid #21152e;border-radius:19px;box-shadow:0 6px #21152e}
+      .yh-loading-logo img{display:block;width:140px;height:72px;object-fit:contain}
+      .yh-loading-caption{margin:0;max-width:calc(100vw - 36px);padding:4px 12px;background:#fffdf7;border:2px solid #21152e;border-radius:999px;box-shadow:0 3px #21152e;font-size:12px;line-height:1.6;font-weight:900}
+      .yh-loading-star{position:absolute;pointer-events:none;font-size:24px;line-height:1;color:#ffda50;top:-26px;left:-36px}
+      .yh-loading-star--pink{color:#e59bc9;left:auto;right:-34px;top:3px;font-size:16px}
+      .yh-loading-star--green{color:#68c7a7;left:auto;right:-38px;top:auto;bottom:-9px;font-size:22px}
+      @media(max-width:400px){.yh-loading-star{left:-24px}.yh-loading-star--pink,.yh-loading-star--green{left:auto;right:-24px}}
+    </style>
   </head>
   <body class="antialiased bg-[#240E35] selection:bg-[#7042A1] selection:text-[#FFD95A]">
-    <div id="root"></div>
-    <noscript><main><h1>يمكن هاي | لعبة أسئلة ومسابقات جماعية مجانية بالعربي</h1><p>العب يمكن هاي: مسابقات أسئلة جماعية مجانية بالعربي للفرق والأصدقاء، بفئات متنوعة ودرجات 200 و400 و600. بديل مستقل لمحبي سين جيم وشنص، مع ألعاب وتحديات أخرى.</p><p>فعّل JavaScript للعب أو اقرأ أدلة الألعاب:</p><nav><a href="/games/quiz/">يمكن هاي</a>
+    <div id="root"><div class="yh-loading-screen" role="status" aria-label="جارٍ تحميل يمكن هاي"><div class="yh-loading-center"><span class="yh-loading-star" aria-hidden="true">✦</span><span class="yh-loading-star yh-loading-star--pink" aria-hidden="true">✦</span><span class="yh-loading-star yh-loading-star--green" aria-hidden="true">✦</span><div class="yh-loading-logo"><img src="/brand/header-mascot.png" alt="يمكن هاي" width="140" height="72" /></div><p class="yh-loading-caption">جارٍ تجهيز اللعبة...</p></div></div></div>
+    <noscript><style>.yh-loading-screen{display:none}</style><main><h1>يمكن هاي | لعبة أسئلة ومسابقات جماعية مجانية بالعربي</h1><p>العب يمكن هاي: مسابقات أسئلة جماعية مجانية بالعربي للفرق والأصدقاء، بفئات متنوعة ودرجات 200 و400 و600. بديل مستقل لمحبي سين جيم وشنص، مع ألعاب وتحديات أخرى.</p><p>فعّل JavaScript للعب أو اقرأ أدلة الألعاب:</p><nav><a href="/games/quiz/">يمكن هاي</a>
 <a href="/games/30-seconds/">تحدي الثلاثين</a>
 <a href="/games/khalf-khilaf/">خلف خلاف</a>
 <a href="/games/codenames/">كود نيمز</a>
