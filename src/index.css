@@ -21,6 +21,31 @@
     --gs-emerald: #00A86B;
     --gs-sky: #279ED6;
     --gs-coral: #F05B63;
+    /* Unified Say-it primitives; individual game colours remain independent. */
+    --yh-surface: #FFFDF7;
+    --yh-outline: var(--gs-ink);
+    --yh-purple-light: #7B47BD;
+    --yh-purple-dark: #502287;
+    --yh-radius-sm: 8px;
+    --yh-radius-control: 12px;
+    --yh-radius-card: 16px;
+    --yh-radius-panel: 22px;
+    --yh-line: 2px;
+    --yh-space-1: 4px;
+    --yh-space-2: 8px;
+    --yh-space-3: 12px;
+    --yh-space-4: 16px;
+    --yh-space-6: 24px;
+    --yh-control-height: 44px;
+    --yh-type-label: .875rem;
+    --yh-type-body: 1rem;
+    --yh-type-heading: clamp(1.25rem, 2vw, 1.75rem);
+    --yh-depth-control: 0 3px 0 var(--yh-outline);
+    --yh-depth-panel: 0 5px 0 var(--yh-outline);
+    --yh-depth-pressed: 0 1px 0 var(--yh-outline);
+    --yh-motion-fast: 120ms;
+    --yh-motion-ease: cubic-bezier(.2,.75,.25,1);
+
   }
 
   html,
@@ -63,10 +88,10 @@
 }
 
 .shannes-panel {
-  background-color: #FFFDF7;
-  border: 2.5px solid #1F112E;
-  border-radius: 26px;
-  box-shadow: 0 5px 0 #1F112E;
+  background-color: var(--yh-surface);
+  border: var(--yh-line) solid var(--yh-outline);
+  border-radius: var(--yh-radius-panel);
+  box-shadow: var(--yh-depth-panel);
 }
 
 .shannes-step-badge {
@@ -75,8 +100,8 @@
   border-radius: 9999px;
   background: linear-gradient(180deg, #7E4AC2 0%, #4E2285 100%);
   color: #FFFFFF;
-  border: 2.5px solid #1F112E;
-  box-shadow: 0 3px 0 #1F112E;
+  border: var(--yh-line) solid var(--yh-outline);
+  box-shadow: var(--yh-depth-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -89,7 +114,7 @@
   width: 46px;
   height: 26px;
   border-radius: 9999px;
-  border: 2px solid #1F112E;
+  border: var(--yh-line) solid var(--yh-outline);
   background-color: #E2DBD0;
   transition: background-color 150ms ease;
   cursor: pointer;
@@ -107,8 +132,8 @@
   width: 18px;
   height: 18px;
   border-radius: 9999px;
-  border: 2px solid #1F112E;
-  background-color: #FFFDF7;
+  border: var(--yh-line) solid var(--yh-outline);
+  background-color: var(--yh-surface);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -117,21 +142,20 @@
 }
 
 .game-btn-purple {
-  background: linear-gradient(180deg, #7B47BD 0%, #502287 100%);
+  background: linear-gradient(180deg, var(--yh-purple-light) 0%, var(--yh-purple-dark) 100%);
   color: #FFFFFF;
-  border: 2.5px solid #1F112E;
-  box-shadow: 0 4px 0 #1F112E;
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  border: var(--yh-line) solid var(--yh-outline);
+  box-shadow: var(--yh-depth-control);
+  transition: transform var(--yh-motion-fast) var(--yh-motion-ease);
 }
 
 .game-btn-purple:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 0 #1F112E;
+  transform: translateY(-1px);
 }
 
 .game-btn-purple:active:not(:disabled) {
   transform: translateY(2px);
-  box-shadow: 0 2px 0 #1F112E;
+  box-shadow: var(--yh-depth-pressed);
 }
 
 .game-btn-purple:disabled {
@@ -140,31 +164,30 @@
 }
 
 .game-card-frame {
-  background-color: #FFFDF7;
-  border: 2.5px solid #1F112E;
-  box-shadow: 0 6px 0 #1F112E;
+  background-color: var(--yh-surface);
+  border: var(--yh-line) solid var(--yh-outline);
+  box-shadow: var(--yh-depth-panel);
 }
 
 .game-card-frame-sm {
-  background-color: #FFFDF7;
-  border: 2px solid #1F112E;
-  box-shadow: 0 4px 0 #1F112E;
+  background-color: var(--yh-surface);
+  border: var(--yh-line) solid var(--yh-outline);
+  box-shadow: var(--yh-depth-control);
 }
 
 .game-btn-3d {
-  border: 2px solid #1F112E;
-  box-shadow: 0 3px 0 #1F112E;
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+  border: var(--yh-line) solid var(--yh-outline);
+  box-shadow: var(--yh-depth-control);
+  transition: transform var(--yh-motion-fast) var(--yh-motion-ease);
 }
 
 .game-btn-3d:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  box-shadow: 0 5px 0 #1F112E;
+  transform: translateY(-1px);
 }
 
 .game-btn-3d:active:not(:disabled) {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 #1F112E;
+  box-shadow: var(--yh-depth-pressed);
 }
 
 .game-btn-3d:disabled {
@@ -1931,3 +1954,89 @@
 }
 .yh-score-show {pointer-events:none;}
 .yh-score-show .yh-score-veil {background:#251a2d33;}
+
+
+/* Say-it design system / phase 1.
+   Keep board geometry, category artwork, media and round motion untouched.
+   Use existing semantic classes; no additional JS, libraries or animations. */
+.platform-home {
+  --yh-outline: #201329;
+}
+.platform-home .platform-grid > :is(.platform-feature,.platform-thirty,.platform-khalf,.platform-codenames,.platform-horouf,.platform-drawing,.platform-words,.platform-tools) {
+  border-width: var(--yh-line);
+  border-color: var(--yh-outline);
+  border-radius: var(--yh-radius-panel);
+  box-shadow: var(--yh-depth-panel);
+}
+.platform-home .platform-join {
+  border-radius: var(--yh-radius-panel);
+}
+.platform-home :is(.platform-btn,.platform-challenge-jump) {
+  min-height: var(--yh-control-height);
+  border: var(--yh-line) solid var(--yh-outline);
+  border-radius: var(--yh-radius-control);
+  box-shadow: var(--yh-depth-control);
+  gap: var(--yh-space-2);
+  font-weight: 800;
+  transition: transform var(--yh-motion-fast) var(--yh-motion-ease);
+}
+.platform-home .platform-tools button {
+  border-radius: var(--yh-radius-control);
+  min-height: var(--yh-control-height);
+}
+.platform-home .platform-feature-copy p,
+.platform-home .platform-thirty-copy p {
+  line-height: 1.65;
+}
+.game-lobby .lobby-panel {
+  border-radius: var(--yh-radius-panel);
+}
+.game-lobby .lobby-dock {
+  border-radius: var(--yh-radius-card);
+}
+.game-lobby .lobby-flat-card {
+  border-radius: var(--yh-radius-card);
+}
+.game-lobby .power-card-settings,
+.game-lobby .power-card-tile {
+  border-radius: var(--yh-radius-control);
+}
+.game-lobby .power-card-tile[data-active="true"] {
+  border-color: var(--yh-outline);
+  box-shadow: 0 0 0 2px var(--gs-purple), 0 3px 0 var(--yh-outline);
+}
+.game-lobby .lobby-panel :is(h1,h2) {
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+:is(.platform-home,.game-lobby) :is(.platform-btn,.platform-challenge-jump,.game-btn-purple,.game-btn-3d,.power-card-select):not(:disabled):not([aria-disabled="true"]):active {
+  transform: translateY(2px);
+  box-shadow: var(--yh-depth-pressed);
+}
+:is(.platform-home,.game-lobby) :is(.platform-btn,.platform-challenge-jump,.game-btn-purple,.game-btn-3d,.power-card-select):focus-visible {
+  outline: 3px solid var(--gs-purple);
+  outline-offset: 3px;
+}
+.platform-home :is(.platform-btn,.platform-challenge-jump):focus-visible {
+  outline-color: var(--gs-yellow);
+}
+:is(.platform-home,.game-lobby) :is(.platform-btn,.platform-challenge-jump,.game-btn-purple,.game-btn-3d):is(:disabled,[aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: .6;
+  transform: none;
+}
+@media (hover: none) {
+  :is(.platform-home,.game-lobby) :is(.platform-btn,.platform-challenge-jump,.game-btn-purple,.game-btn-3d):hover:not(:active) {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.platform-home,.game-lobby) :is(.platform-btn,.platform-challenge-jump,.game-btn-purple,.game-btn-3d,.power-card-select) {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+.reduced-motion :is(.platform-btn,.platform-challenge-jump,.game-btn-purple,.game-btn-3d,.power-card-select) {
+  transition: none !important;
+  transform: none !important;
+}
