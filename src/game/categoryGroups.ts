@@ -191,40 +191,49 @@ export function resolveCategoryMenuGroup(cat: DeckCategory): CategoryMenuId {
 
 // Display-only grouping for the official category library. Persisted menuGroup
 // values and question/category IDs remain unchanged.
-export type LobbyCategoryMenuId = CategoryMenuId | 'memories';
+export type LobbyCategoryMenuId = 'general' | 'jordan' | 'islamic' | 'world' | 'letters' | 'football' | 'visual';
 type LobbyGroupMeta = Omit<CategoryGroupMeta, 'id'> & { id: LobbyCategoryMenuId };
 const LOBBY_GROUPS: LobbyGroupMeta[] = [
-  { id: 'islamic', label: 'إسلامي', description: 'القرآن الكريم والسيرة والتاريخ الإسلامي', emoji: '', accentColor: '#23765B', dotColor: '#00A86B' },
-  { id: 'jordan', label: 'الأردن وفلسطين', description: 'الأردن وفلسطين والأمثال واللهجات', emoji: '', accentColor: '#AB3648', dotColor: '#E45366' },
-  { id: 'world', label: 'ثقافة عامة', description: 'العالم والتاريخ والجغرافيا', emoji: '', accentColor: '#1B758E', dotColor: '#279ED6' },
-  { id: 'science', label: 'علوم', description: 'العلوم والطب والهندسة', emoji: '', accentColor: '#245EAA', dotColor: '#3986E3' },
-  { id: 'language', label: 'لغات', description: 'اللغة والكلمات', emoji: '', accentColor: '#6855A3', dotColor: '#8B5CF6' },
-  { id: 'football', label: 'رياضة', description: 'كرة القدم والرياضة', emoji: '', accentColor: '#963771', dotColor: '#D9468F' },
-  { id: 'memories', label: 'ذكريات', description: 'زمن الطيبين والذكريات', emoji: '', accentColor: '#885B2C', dotColor: '#E59A00' },
-  { id: 'visual', label: 'تحديات', description: 'ألغاز الذكاء والتحديات البصرية والأصوات', emoji: '', accentColor: '#63349B', dotColor: '#9565CD' },
+  { id: 'general', label: 'عام', description: 'ثقافة عامة وعلوم ولغة وذكريات', emoji: '', accentColor: '#6855A3', dotColor: '#8B5CF6' },
+  { id: 'jordan', label: 'الأردن وفلسطين', description: 'الأردن وفلسطين والشعارات والأمثال واللهجات المحلية', emoji: '', accentColor: '#AB3648', dotColor: '#E45366' },
+  { id: 'islamic', label: 'إسلامي', description: 'السيرة والأنبياء والصحابة والقرآن والأحاديث', emoji: '', accentColor: '#23765B', dotColor: '#00A86B' },
+  { id: 'world', label: 'دول', description: 'الدول والأعلام والعواصم والعملات والخرائط والتاريخ العالمي', emoji: '', accentColor: '#1B758E', dotColor: '#279ED6' },
+  { id: 'letters', label: 'حروف', description: 'حروف إسلامية وكروية وإنجليزية', emoji: '', accentColor: '#885B2C', dotColor: '#E59A00' },
+  { id: 'football', label: 'كرة قدم', description: 'كرة القدم واللاعبون والأندية والبطولات', emoji: '', accentColor: '#963771', dotColor: '#D9468F' },
+  { id: 'visual', label: 'تحديات', description: 'تحديات الصور والأصوات والذكاء والتمثيل', emoji: '', accentColor: '#63349B', dotColor: '#9565CD' },
 ];
 const LOBBY_OVERRIDES: Record<string, LobbyCategoryMenuId> = {
-  cat_jordan_nostalgia: 'memories',
+  cat_football_letters: 'letters',
+  cat_islamic_letters: 'letters',
+  cat_english_letters: 'letters',
+  cat_jordan_nostalgia: 'general',
   jordan_brands_nostalgia: 'jordan',
   cat_palestinian_proverbs: 'jordan',
   cat_palestinian_dialect: 'jordan',
   cat_brain_teasers: 'visual',
   cat_puzzles: 'visual',
   cat_riddle_proverb_mix: 'visual',
+  cat_general: 'general',
+  cat_history: 'general',
+  world_food: 'general',
+  cat_reversed_words: 'visual',
 };
-const LOBBY_ORDER: Partial<Record<LobbyCategoryMenuId, string[]>> = {
-  islamic: ['cat_quran_verse_meanings','cat_prophet_stories','cat_hadith','cat_prophetic_biography','cat_rashidun','cat_who_sahabi','cat_juz_amma','cat_juz_tabarak','cat_rub_yasin','cat_quran_reciter','cat_quran_media','cat_islamic','cat_islamic_ordering','cat_islamic_letters'],
-  jordan: ['jordan_brands_nostalgia','cat_hashemite_university','cat_palestinian_proverbs','cat_palestinian_dialect','cat_guess_price'],
-  world: ['cat_general','cat_flags','cat_capitals_currencies','world_country_maps','world_food','cat_history','cat_world_wars'],
-  science: ['cat_science_quiz','cat_science','cat_medical','cat_geometry'],
-  language: ['cat_arabic_plurals','cat_arabic_roots','cat_arabic_grammar','cat_arabic','cat_english_letters','cat_arabic_dialects','cat_reversed_words'],
-  football: ['cat_world_football','cat_world_cup_2026','cat_champions_league','cat_real_madrid','cat_barcelona','cat_el_clasico','cat_football_career','cat_football_first_name','cat_club_logos','cat_football_letters','cat_football_ordering','cat_sports'],
-  memories: ['cat_jordan_nostalgia'],
-  visual: ['cat_visual_memory','cat_four_pictures','cat_zoomed_image','cat_clarify_image','cat_guess_sound','cat_apps','cat_brain_teasers','cat_puzzles','cat_riddle_proverb_mix','cat_silent_acting'],
+const LOBBY_ORDER: Record<LobbyCategoryMenuId, string[]> = {
+  general: ['cat_general','cat_science_quiz','cat_science','cat_medical','cat_geometry','cat_arabic','cat_arabic_grammar','cat_arabic_plurals','cat_arabic_roots','cat_arabic_dialects','cat_history','world_food','cat_jordan_nostalgia'],
+  jordan: ['jordan_brands_nostalgia','cat_hashemite_university','cat_guess_price','cat_palestinian_proverbs','cat_palestinian_dialect'],
+  islamic: ['cat_prophetic_biography','cat_prophet_stories','cat_islamic_ordering','cat_who_sahabi','cat_quran_verse_meanings','cat_juz_amma','cat_juz_tabarak','cat_quran_reciter','cat_hadith','cat_rashidun','cat_rub_yasin','cat_quran_media','cat_islamic'],
+  world: ['cat_flags','cat_capitals_currencies','world_country_maps','cat_world_wars'],
+  letters: ['cat_islamic_letters','cat_football_letters','cat_english_letters'],
+  football: ['cat_football_ordering','cat_world_cup_2026','cat_world_football','cat_champions_league','cat_real_madrid','cat_barcelona','cat_el_clasico','cat_football_career','cat_football_first_name','cat_club_logos','cat_sports'],
+  visual: ['cat_visual_memory','cat_four_pictures','cat_zoomed_image','cat_clarify_image','cat_guess_sound','cat_reversed_words','cat_apps','cat_brain_teasers','cat_puzzles','cat_riddle_proverb_mix','cat_silent_acting'],
 };
 function resolveLobbyGroup(cat: DeckCategory): LobbyCategoryMenuId {
+  const override = LOBBY_OVERRIDES[cat.id];
+  if (override) return override;
   const original = resolveCategoryMenuGroup(cat);
-  return LOBBY_OVERRIDES[cat.id] ?? (original === 'quran' ? 'islamic' : original);
+  if (original === 'quran') return 'islamic';
+  if (original === 'science' || original === 'language') return 'general';
+  return original;
 }
 export function getAvailableMenuTabs(
   categories: DeckCategory[],
