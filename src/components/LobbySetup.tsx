@@ -112,7 +112,7 @@ function CategoryCardImage({
       {!loaded && !failed && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[#1F112E]/10"
+          className="absolute inset-0 bg-[#1F112E]/10 animate-pulse"
         />
       )}
       {failed ? (
@@ -128,7 +128,7 @@ function CategoryCardImage({
           referrerPolicy="no-referrer"
           onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className={`w-full h-full ${flat ? "object-contain" : "object-cover"} ${
+          className={`w-full h-full ${flat ? "object-contain" : "object-cover"} group-hover:scale-[1.04] transition-all duration-300 ${
             loaded ? 'opacity-100' : 'opacity-0'
           }`}
         />
@@ -172,8 +172,6 @@ export function LobbySetup({
     'double_points',
   ]);
   const [cardMode, setCardMode] = useState<'shared' | 'individual'>('shared');
-  const [cardInfo, setCardInfo] = useState<LifelineType | null>(null);
-  const activeCardInfo = SELECTABLE_POWER_CARDS.find(card => card.key === cardInfo);
   const [editingCardTeam, setEditingCardTeam] = useState(0);
   const editingTeamIndex = Math.min(editingCardTeam, teams.length - 1);
   const displayedCards = cardMode === 'individual' ? teams[editingTeamIndex]?.selectedCards ?? cards : cards;
@@ -182,8 +180,6 @@ export function LobbySetup({
     : cards.length;
   const lifelinesEnabled = maxLifelinesPerTeam > 0;
   const changeCardMode = (mode: 'shared' | 'individual') => {
-    if (mode === cardMode) return;
-    soundFX.playClick();
     if (mode === 'individual') {
       setTeams(prev => prev.map(t => ({ ...t, selectedCards: t.selectedCards ?? [...cards] })));
       setEditingCardTeam(0);
@@ -199,13 +195,18 @@ export function LobbySetup({
   const [selectedDrawerOpen, setSelectedDrawerOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [categoryNotice, setCategoryNotice] = useState<string | null>(null);
+  const [activeMenuGroup, setActiveMenuGroup] = useState<'all' | CategoryMenuId>('all');
   const [focusedMenuGroup, setFocusedMenuGroup] = useState<'all' | CategoryMenuId>('all');
+  const [highlightedGroupId, setHighlightedGroupId] = useState<CategoryMenuId | null>(null);
   const [headerStickyTop, setHeaderStickyTop] = useState<number>(72);
   const categoriesTopRef = useRef<HTMLDivElement | null>(null);
   const stickyMenuWrapRef = useRef<HTMLDivElement | null>(null);
   const tablistRef = useRef<HTMLDivElement | null>(null);
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const scrollAnimRef = useRef<number | null>(null);
+  const isProgrammaticScrollRef = useRef<boolean>(false);
+  const highlightTimerRef = useRef<number | null>(null);
   const [infoTip, setInfoTip] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,6 +229,26 @@ export function LobbySetup({
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', updateHeaderHeight);
+    };
+  }, []);
+
+  useEffect(() => {
+    const cancelAnim = () => {
+      if (scrollAnimRef.current !== null) {
+        cancelAnimationFrame(scrollAnimRef.current);
+        scrollAnimRef.current = null;
+        isProgrammaticScrollRef.current = false;
+      }
+    };
+    window.addEventListener('wheel', cancelAnim, { passive: true });
+    window.addEventListener('touchstart', cancelAnim, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', cancelAnim);
+      window.removeEventListener('touchstart', cancelAnim);
+      cancelAnim();
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
     };
   }, []);
 
@@ -429,8 +450,7 @@ export function LobbySetup({
   ]);
 
   const toggleCard = (card: LifelineType) => {
-    if (displayedCards.includes(card)) soundFX.playDeselect();
-    else soundFX.playSelect();
+    soundFX.playClick();
     const toggle = (selected: LifelineType[]) => {
       if (selected.includes(card)) return selected.filter(key => key !== card);
       const other = card === 'hint' ? 'swap_question' : card === 'swap_question' ? 'hint' : null;
@@ -465,31 +485,26 @@ export function LobbySetup({
   };
 
   const toggleCustomCategory = (catId: string) => {
-    // A saved bank is a separate selection. Do not resurrect old custom picks.
-    const current = selectedDeckId === 'curated_custom' ? customCategories : [];
-    const removing = current.includes(catId);
-    if (!removing && current.length >= 8) {
-      soundFX.playClick();
-      setCategoryNotice('اخترت 8 فئات. أزل فئة أولًا لتتمكن من اختيار غيرها.');
-      return;
-    }
-    if (removing) soundFX.playDeselect(); else soundFX.playSelect();
-    setCategoryNotice(null);
+    soundFX.playClick();
     setSelectedDeckId('curated_custom');
     setError(null);
-    setCustomCategories(prev => {
-      const ids = selectedDeckId === 'curated_custom' ? prev : [];
-      if (ids.includes(catId)) return ids.filter(id => id !== catId);
-      return ids.length >= 8 ? ids : [...ids, catId];
+    setCustomCategories((prev) => {
+      if (prev.includes(catId)) {
+        return prev.filter((id) => id !== catId);
+      }
+      if (prev.length >= 8) {
+        setInfoTip('الحد الأقصى للوحة هو 8 فئات.');
+        return prev;
+      }
+      return [...prev, catId];
     });
   };
 
   const clearAllCategories = () => {
-    soundFX.playDeselect();
+    soundFX.playClick();
     setSelectedDeckId('curated_custom');
     setCategoryTab('official');
     setCustomCategories([]);
-    setCategoryNotice(null);
     setSelectedDrawerOpen(false);
     setError(null);
   };
@@ -587,25 +602,148 @@ export function LobbySetup({
     const tabRect = tabEl.getBoundingClientRect();
     const deltaX = tabRect.left + tabRect.width / 2 - (listRect.left + listRect.width / 2);
     if (Math.abs(deltaX) > 4) {
-      listEl.scrollBy({ left: deltaX, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      listEl.scrollBy({ left: deltaX, behavior: 'smooth' });
     }
   };
 
-  // A category tab is a real filter, not a long scripted scroll through every card.
-  const handleMenuTabClick = (groupId: 'all' | CategoryMenuId) => {
-    if (groupId === focusedMenuGroup) return;
-    soundFX.playNavigate();
-    setFocusedMenuGroup(groupId);
-    centerMenuTabPill(groupId);
-    requestAnimationFrame(() => {
-      const el = categoriesTopRef.current;
-      if (!el) return;
-      const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerStickyTop - 8);
-      if (window.scrollY > top + 12) window.scrollTo({ top, behavior: 'auto' });
-    });
+  const smoothScrollToTarget = (targetEl: HTMLElement | null, highlightId?: CategoryMenuId) => {
+    if (!targetEl) return;
+    if (scrollAnimRef.current !== null) {
+      cancelAnimationFrame(scrollAnimRef.current);
+      scrollAnimRef.current = null;
+    }
+
+    const menuBarH = stickyMenuWrapRef.current?.getBoundingClientRect().height ?? 56;
+    const topClearance = headerStickyTop + menuBarH + 14;
+    const startY = window.scrollY;
+    const targetY = Math.max(
+      0,
+      targetEl.getBoundingClientRect().top + window.scrollY - topClearance,
+    );
+    const distance = targetY - startY;
+
+    const triggerArrivalGlow = () => {
+      if (!highlightId) return;
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      setHighlightedGroupId(highlightId);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedGroupId((curr) => (curr === highlightId ? null : curr));
+      }, 1150);
+    };
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion || Math.abs(distance) < 4) {
+      window.scrollTo({ top: targetY });
+      triggerArrivalGlow();
+      return;
+    }
+
+    const duration = Math.min(780, Math.max(460, Math.abs(distance) * 0.38));
+    const startTime = performance.now();
+    isProgrammaticScrollRef.current = true;
+
+    const easeInOutCubic = (t: number) =>
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      const eased = easeInOutCubic(progress);
+      window.scrollTo({ top: startY + distance * eased });
+      if (progress < 1) {
+        scrollAnimRef.current = requestAnimationFrame(step);
+      } else {
+        scrollAnimRef.current = null;
+        isProgrammaticScrollRef.current = false;
+        triggerArrivalGlow();
+      }
+    };
+
+    scrollAnimRef.current = requestAnimationFrame(step);
   };
 
-  const visibleCategoryCount = groupedCategorySections.reduce((total, section) => total + section.categories.length, 0);
+  const handleMenuTabClick = (groupId: 'all' | CategoryMenuId) => {
+    soundFX.playClick();
+    setActiveMenuGroup(groupId);
+    centerMenuTabPill(groupId);
+
+    if (groupId === 'all') {
+      const hadFocus = focusedMenuGroup !== 'all';
+      setFocusedMenuGroup('all');
+      if (hadFocus) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => smoothScrollToTarget(categoriesTopRef.current));
+        });
+      } else {
+        smoothScrollToTarget(categoriesTopRef.current);
+      }
+      return;
+    }
+
+    const needsUnfocus = focusedMenuGroup !== 'all' && focusedMenuGroup !== groupId;
+    if (needsUnfocus) {
+      setFocusedMenuGroup('all');
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() =>
+          smoothScrollToTarget(sectionRefs.current[groupId] ?? null, groupId),
+        );
+      });
+      return;
+    }
+
+    smoothScrollToTarget(sectionRefs.current[groupId] ?? null, groupId);
+  };
+
+  useEffect(() => {
+    if (categoryTab !== 'official' || groupedCategorySections.length === 0) return;
+
+    let rafPending = false;
+    const syncActiveFromScroll = () => {
+      rafPending = false;
+      if (isProgrammaticScrollRef.current) return;
+
+      const menuBarH = stickyMenuWrapRef.current?.getBoundingClientRect().height ?? 56;
+      const anchorY = headerStickyTop + menuBarH + 44;
+
+      let currentGroup: 'all' | CategoryMenuId = 'all';
+      const firstSection = groupedCategorySections[0];
+      const firstEl = firstSection ? sectionRefs.current[firstSection.group.id] : null;
+      if (firstEl && firstEl.getBoundingClientRect().top <= anchorY + 140) {
+        for (const { group } of groupedCategorySections) {
+          const el = sectionRefs.current[group.id];
+          if (!el) continue;
+          if (el.getBoundingClientRect().top <= anchorY) {
+            currentGroup = group.id;
+          }
+        }
+        if (currentGroup === 'all') {
+          currentGroup = firstSection.group.id;
+        }
+      }
+
+      setActiveMenuGroup((prev) => {
+        if (prev !== currentGroup) {
+          centerMenuTabPill(currentGroup);
+        }
+        return currentGroup;
+      });
+    };
+
+    const onScroll = () => {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(syncActiveFromScroll);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [categoryTab, groupedCategorySections, headerStickyTop]);
 
   const filteredDecks = useMemo(() => {
     const q = normalizeArabicText(searchQuery);
@@ -643,9 +781,6 @@ export function LobbySetup({
     setSelectedDeckId('curated_custom');
     setCategoryTab('official');
     setCustomCategories(pool.slice(0, 6));
-    setFocusedMenuGroup('all');
-    setSearchQuery('');
-    setCategoryNotice(null);
     setError(null);
   };
 
@@ -682,15 +817,13 @@ export function LobbySetup({
         {/* Panels 1 & 2: Two Equal-Height Desktop Columns */}
         <div className="lobby-setup-grid">
           {/* Panel 1 (RTL Right): الفرق + ملخص اللوحة الجاهزة */}
-          <section className="lobby-panel shannes-panel lobby-match-panel lobby-teams-panel">
+          <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-start gap-4">
+            <span className="shannes-step-badge absolute -top-4 left-5">1</span>
+
             <div>
-            <div className="lobby-match-heading">
-              <span className="shannes-step-badge" aria-hidden="true">1</span>
-              <div className="lobby-match-heading-copy">
-                <h1>الفرق</h1>
-                <p>سمِّ الفرق واختر ألوانها</p>
-              </div>
-              <span className="lobby-match-count" dir="ltr">{teams.length}/{lockedTeamCount || 4}</span>
+
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <h1 className="font-display font-black text-2xl text-[#1F112E]">الفرق</h1>
               {lockedTeamCount && (
                 <span className="text-xs font-black bg-[#EDE7F6] text-[#63349B] border-2 border-[#1F112E] px-3 py-1 rounded-xl">
                   مقفل على {lockedTeamCount} فرق حسب البنك
@@ -702,12 +835,12 @@ export function LobbySetup({
               {teams.map((team, idx) => (
                 <div
                   key={idx}
-                  className="lobby-team-editor"
-                  style={{ borderInlineStartColor: team.color }}
+                  className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl p-3.5 space-y-2.5"
+                  style={{ borderRight: `6px solid ${team.color}` }}
                 >
-                  <div className="lobby-team-name-row">
-                    <span className="lobby-team-number" style={{ backgroundColor: team.color }} aria-label={`الفريق ${idx + 1}`}>
-                      {idx + 1}
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-black text-[#1F112E]/80 whitespace-nowrap shrink-0">
+                      الفريق {idx + 1}
                     </span>
 
                     <input
@@ -719,7 +852,7 @@ export function LobbySetup({
                         )
                       }
                       aria-label={`اسم الفريق ${idx + 1}`}
-                      className="lobby-team-name-input"
+                      className="flex-1 bg-[#FFFDF7] border-2 border-[#1F112E] focus:border-[#63349B] rounded-xl px-3.5 py-2 font-display font-bold text-sm text-[#1F112E] outline-none"
                       placeholder={`الفريق ${idx + 1}`}
                     />
 
@@ -735,8 +868,7 @@ export function LobbySetup({
                   </div>
 
                   {/* Color Swatches */}
-                  <div className="lobby-team-colors" role="group" aria-label={`ألوان الفريق ${idx + 1}`}>
-                    <span className="lobby-team-colors-label">لون الفريق</span>
+                  <div className="flex items-center justify-end gap-2">
                     {TEAM_COLORS.map((col) => {
                       const active = team.color === col.hex;
                       return (
@@ -749,13 +881,14 @@ export function LobbySetup({
                               prev.map((t, i) => (i === idx ? { ...t, color: col.hex } : t)),
                             );
                           }}
-                          className="lobby-team-swatch"
-                          aria-pressed={active}
+                          className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
+                            active
+                              ? 'border-[#1F112E] ring-2 ring-offset-1 ring-[#1F112E] scale-110'
+                              : 'border-[#1F112E]/40 hover:scale-105'
+                          }`}
                           style={{ backgroundColor: col.hex }}
                           aria-label={`لون ${col.label} للفريق ${idx + 1}`}
-                        >
-                          {active && <Check size={15} strokeWidth={3} aria-hidden="true" />}
-                        </button>
+                        />
                       );
                     })}
                   </div>
@@ -767,7 +900,7 @@ export function LobbySetup({
               <button
                 type="button"
                 onClick={handleAddTeam}
-                className="lobby-match-add lobby-touch-target w-full mt-3 flex items-center justify-center gap-2 cursor-pointer"
+                className="lobby-touch-target game-btn-3d w-full mt-4 bg-[#FFFDF7] text-[#1F112E] py-3 rounded-2xl font-display font-black text-[clamp(0.88rem,1vw,1rem)] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>إضافة فريق</span>
@@ -776,17 +909,17 @@ export function LobbySetup({
             </div>
 
             {/* 3rd Balanced Section: ملخص الجاهزية واختيارات سريعة */}
-            <div className="lobby-match-summary">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="bg-[#F2ECE0] border-2 border-[#1F112E]/15 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display font-black text-base text-[#1F112E]">
-                  ملخص المباراة
+                  ملخص الجاهزية السريع
                 </h2>
                 <span
                   className={`rounded-full border-2 border-[#1F112E] px-2.5 py-0.5 text-xs font-black ${
                     canStartMatch ? 'bg-[#E6F9F0] text-[#065F46]' : 'bg-[#FFF4D6] text-[#1F112E]'
                   }`}
                 >
-                  {canStartMatch ? 'جاهزة للعب' : 'تحتاج استكمال'}
+                  {canStartMatch ? 'مكتملة' : 'بانتظار الفئات'}
                 </span>
               </div>
 
@@ -827,9 +960,6 @@ export function LobbySetup({
                     setSelectedDeckId('curated_custom');
                     setCustomCategories(CLASSIC_CATEGORY_IDS);
                     setCategoryTab('official');
-                    setFocusedMenuGroup('all');
-                    setSearchQuery('');
-                    setCategoryNotice(null);
                   }}
                   className="lobby-touch-target game-btn-3d bg-[#FFFDF7] hover:bg-[#EDE7F6] text-[#1F112E] px-3 py-2 rounded-xl font-display font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -840,31 +970,27 @@ export function LobbySetup({
           </section>
 
           {/* Panel 2 (RTL Left): إعدادات اللعبة */}
-          <section className="lobby-panel shannes-panel lobby-match-panel lobby-options-panel">
-            <div className="lobby-match-heading">
-              <span className="shannes-step-badge" aria-hidden="true">2</span>
-              <div className="lobby-match-heading-copy">
-                <h2>إعدادات اللعبة</h2>
-                <p>حدد نوع المباراة والخيارات المساعدة</p>
-              </div>
-            </div>
+          <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-between gap-4">
+            <span className="shannes-step-badge absolute -top-4 left-5">2</span>
+
+            <h2 className="font-display font-black text-2xl text-[#1F112E]">إعدادات اللعبة</h2>
 
             {/* Board / Mode Selector (3 segmented buttons matching reference) */}
             <div>
-              <span className="lobby-match-subtitle">نوع اللعبة</span>
-              <div className="lobby-match-segment" role="group" aria-label="نوع اللعبة">
+              <span className="block text-xs font-bold text-[#1F112E]/75 mb-2">نوع اللعبة</span>
+              <div className="grid grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     soundFX.playClick();
                     setSelectedDeckId('curated_custom');
-                    if (isClassicPresetActive || selectedDeckId !== 'curated_custom') setCustomCategories([]);
                     setCategoryTab('official');
-                    setFocusedMenuGroup('all');
-                    setSearchQuery('');
-                    setCategoryNotice(null);
                   }}
-                  className="lobby-match-segment-option" aria-pressed={selectedDeckId === 'curated_custom' && !isClassicPresetActive}
+                  className={`lobby-touch-target game-btn-3d py-2.5 px-2 rounded-xl font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] cursor-pointer ${
+                    selectedDeckId === 'curated_custom' && !isClassicPresetActive
+                      ? 'bg-[#63349B] text-white'
+                      : 'bg-[#FFFDF7] text-[#1F112E]'
+                  }`}
                 >
                   تشكيلة حرة
                 </button>
@@ -876,11 +1002,12 @@ export function LobbySetup({
                     setSelectedDeckId('curated_custom');
                     setCustomCategories(CLASSIC_CATEGORY_IDS);
                     setCategoryTab('official');
-                    setFocusedMenuGroup('all');
-                    setSearchQuery('');
-                    setCategoryNotice(null);
                   }}
-                  className="lobby-match-segment-option" aria-pressed={isClassicPresetActive}
+                  className={`lobby-touch-target game-btn-3d py-2.5 px-2 rounded-xl font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] cursor-pointer ${
+                    isClassicPresetActive
+                      ? 'bg-[#63349B] text-white'
+                      : 'bg-[#FFFDF7] text-[#1F112E]'
+                  }`}
                 >
                   كلاسيكي (5)
                 </button>
@@ -897,7 +1024,11 @@ export function LobbySetup({
                       onGoToPdfStudio?.();
                     }
                   }}
-                  className="lobby-match-segment-option" aria-pressed={selectedDeckId !== 'curated_custom' && selectedDeck.sourceType === 'pdf'}
+                  className={`lobby-touch-target game-btn-3d py-2.5 px-2 rounded-xl font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] cursor-pointer ${
+                    selectedDeckId !== 'curated_custom' && selectedDeck.sourceType === 'pdf'
+                      ? 'bg-[#63349B] text-white'
+                      : 'bg-[#FFFDF7] text-[#1F112E]'
+                  }`}
                 >
                   بنوك PDF
                 </button>
@@ -905,9 +1036,8 @@ export function LobbySetup({
             </div>
 
             {/* Clean Toggle Switches matching reference */}
-            <div className="lobby-match-switches">
-              <h3 className="lobby-match-subtitle">خيارات المباراة</h3>
-              <div className="lobby-match-switch-row">
+            <div className="space-y-2.5">
+              <div className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <span className="font-display font-black text-sm text-[#1F112E] block">
                     وضع الجرس الاختياري
@@ -932,7 +1062,7 @@ export function LobbySetup({
                 </button>
               </div>
 
-              <div className="lobby-match-switch-row">
+              <div className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <span className="font-display font-black text-sm text-[#1F112E] block">
                     قرمز ونقّي (تعدد الفائزين)
@@ -962,23 +1092,23 @@ export function LobbySetup({
             {/* Shared power-card selection; real available and selected counts. */}
             <div className="power-card-settings" dir="rtl">
               <div className="power-card-heading">
-                <h3>البطاقات المساعدة</h3>
+                <h3>البطاقات المتاحة</h3>
                 <span dir="ltr" className="power-card-counter">{displayedCards.length} / {SELECTABLE_POWER_CARDS.length}</span>
               </div>
-              <div className="lobby-match-segment lobby-card-mode" role="group" aria-label="نظام اختيار البطاقات">
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="نظام اختيار البطاقات">
                 <button type="button" aria-pressed={cardMode === 'shared'} onClick={() => changeCardMode('shared')}
-                  className="lobby-match-segment-option">
+                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'shared' ? 'bg-[#FFE047]' : 'bg-white'}`}>
                   بطاقات مشتركة
                 </button>
                 <button type="button" aria-pressed={cardMode === 'individual'} onClick={() => changeCardMode('individual')}
-                  className="lobby-match-segment-option">
+                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'individual' ? 'bg-[#FFE047]' : 'bg-white'}`}>
                   كل فريق يختار
                 </button>
               </div>
               {cardMode === 'individual' && (
-                <div className="lobby-card-team-tabs" role="group" aria-label="اختيار الفريق">
+                <div className="flex flex-wrap gap-2 py-2" role="group" aria-label="اختيار الفريق">
                   {teams.map((t, i) => (
-                    <button key={i} type="button" aria-pressed={editingTeamIndex === i} onClick={() => { soundFX.playClick(); setEditingCardTeam(i); }}
+                    <button key={i} type="button" aria-pressed={editingTeamIndex === i} onClick={() => setEditingCardTeam(i)}
                       style={{ borderColor: t.color }}
                       className={`flex-1 min-w-[100px] rounded-xl border-2 px-3 py-2 font-black text-sm ${editingTeamIndex === i ? 'bg-[#1F112E] text-white' : 'bg-white text-[#1F112E]'}`}>
                       {t.name.trim() || `الفريق ${i + 1}`} · {(t.selectedCards ?? cards).length}
@@ -999,8 +1129,7 @@ export function LobbySetup({
                     <div key={card.key} className="power-card-tile" data-active={active} data-card={card.key}>
                       <button
                         type="button"
-                        onClick={() => { soundFX.playDialog(); setCardInfo(current => current === card.key ? null : card.key); }}
-                        aria-expanded={cardInfo === card.key}
+                        onClick={() => setInfoTip(`${card.title}: ${card.rule}`)}
                         aria-label={`معلومات بطاقة ${card.title}`}
                         className="power-card-info"
                       >
@@ -1021,22 +1150,16 @@ export function LobbySetup({
                   );
                 })}
               </div>
-              {activeCardInfo && (
-                <div className="lobby-card-info-panel" role="status">
-                  <div><strong>{activeCardInfo.title}</strong><p>{activeCardInfo.rule}</p></div>
-                  <button type="button" aria-label="إغلاق شرح البطاقة" onClick={() => setCardInfo(null)}><X size={16} /></button>
-                </div>
-              )}
             </div>
           </section>
         </div>
 
         {/* Full-Width Section: الفئات (matching user reference screenshot) */}
-        <section className="lobby-panel shannes-panel lobby-library p-5 sm:p-6 space-y-4">
+        <section className="lobby-panel shannes-panel p-5 sm:p-6 space-y-4">
           {/* Selected Categories Quick Tray (top bar with removable chips) */}
           <div
             aria-label="الفئات المختارة حاليًا"
-            className="lobby-library-tray min-h-[52px] rounded-2xl bg-[#F2ECE0] border-2 border-[#1F112E]/15 px-3.5 py-2.5 flex flex-wrap items-center gap-2"
+            className="min-h-[52px] rounded-2xl bg-[#F2ECE0] border-2 border-[#1F112E]/15 px-3.5 py-2.5 flex flex-wrap items-center gap-2"
           >
             {selectedCategoryItems.length === 0 ? (
               <span className="text-xs sm:text-sm font-bold text-[#1F112E]/55">
@@ -1066,8 +1189,7 @@ export function LobbySetup({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="shannes-step-badge lobby-library-step" aria-hidden="true">3</span>
-              <h2 className="font-display font-black text-2xl text-[#1F112E]">مكتبة الفئات</h2>
+              <h2 className="font-display font-black text-2xl text-[#1F112E]">الفئات</h2>
               <span
                 dir="ltr"
                 data-testid="selected-categories-count"
@@ -1126,7 +1248,7 @@ export function LobbySetup({
               >
                 <button
                   type="button"
-                  onClick={() => { if (compactGrid) soundFX.playClick(); setCompactGrid(false); }}
+                  onClick={() => setCompactGrid(false)}
                   aria-pressed={!compactGrid}
                   aria-label="عرض شبكي واسع"
                   className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg cursor-pointer transition ${
@@ -1137,7 +1259,7 @@ export function LobbySetup({
                 </button>
                 <button
                   type="button"
-                  onClick={() => { if (!compactGrid) soundFX.playClick(); setCompactGrid(true); }}
+                  onClick={() => setCompactGrid(true)}
                   aria-pressed={compactGrid}
                   aria-label="عرض شبكي مضغوط"
                   className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg cursor-pointer transition ${
@@ -1157,15 +1279,9 @@ export function LobbySetup({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="البحث في الفئات والبنوك"
               placeholder="ابحث عن فئة أو قائمة أو بنك أسئلة..."
               className="lobby-touch-target w-full bg-[#FFFDF7] border-2 border-[#1F112E] focus:border-[#63349B] rounded-2xl pr-4 pl-11 py-2.5 font-bold text-[clamp(0.88rem,1vw,1rem)] text-[#1F112E] outline-none"
             />
-            {searchQuery && (
-              <button type="button" aria-label="مسح البحث" onClick={() => setSearchQuery('')} className="lobby-library-clear-search">
-                <X className="w-4 h-4" />
-              </button>
-            )}
           </div>
 
           <div ref={categoriesTopRef} />
@@ -1175,7 +1291,7 @@ export function LobbySetup({
             <div
               ref={stickyMenuWrapRef}
               style={{ top: `${headerStickyTop}px` }}
-              className="lobby-chips-wrap lobby-library-tabs -mx-2 px-3 py-2.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#1F112E]/15"
+              className="lobby-chips-wrap -mx-2 px-3 py-2.5 rounded-2xl bg-[#FFFDF7]/95 backdrop-blur-md border-2 border-[#1F112E]/15 shadow-[0_6px_18px_rgba(31,17,46,0.10)]"
             >
               <div
                 ref={tablistRef}
@@ -1189,11 +1305,11 @@ export function LobbySetup({
                   }}
                   type="button"
                   role="tab"
-                  aria-selected={focusedMenuGroup === 'all'}
+                  aria-selected={activeMenuGroup === 'all'}
                   data-testid="menu-tab-all"
                   onClick={() => handleMenuTabClick('all')}
                   className={`lobby-touch-target inline-flex items-center gap-2 rounded-full border-2 border-[#1F112E] px-4 py-1.5 font-display font-black text-[clamp(0.8rem,0.95vw,0.95rem)] whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 ${
-                    focusedMenuGroup === 'all'
+                    activeMenuGroup === 'all'
                       ? 'bg-[#63349B] text-white shadow-[0_3px_0_#1F112E] -translate-y-0.5'
                       : 'bg-[#FFFDF7] text-[#1F112E] shadow-[0_2px_0_#1F112E] hover:bg-[#FFF6DB]'
                   }`}
@@ -1202,7 +1318,7 @@ export function LobbySetup({
                   <span
                     dir="ltr"
                     className={`rounded-full px-2 py-0.5 leading-none text-[11px] font-black tabular-nums ${
-                      focusedMenuGroup === 'all'
+                      activeMenuGroup === 'all'
                         ? 'bg-white/20 text-white'
                         : 'bg-[#F2ECE0] text-[#1F112E]'
                     }`}
@@ -1212,7 +1328,7 @@ export function LobbySetup({
                 </button>
 
                 {menuTabs.map(({ group, count }) => {
-                  const active = focusedMenuGroup === group.id;
+                  const active = activeMenuGroup === group.id;
                   return (
                     <button
                       key={group.id}
@@ -1250,16 +1366,6 @@ export function LobbySetup({
                   );
                 })}
               </div>
-              <p className="lobby-library-results" aria-live="polite">
-                {visibleCategoryCount} من {selectableCategories.length} فئة
-                {focusedMenuGroup !== 'all' && ' · ضمن القائمة المختارة'}
-              </p>
-              {categoryNotice && (
-                <div className="lobby-category-notice" role="status">
-                  <span>{categoryNotice}</span>
-                  <button type="button" onClick={() => setCategoryNotice(null)} aria-label="إغلاق التنبيه"><X size={15} /></button>
-                </div>
-              )}
             </div>
           )}
 
@@ -1324,6 +1430,7 @@ export function LobbySetup({
                       soundFX.playClick();
                       setSearchQuery('');
                       setFocusedMenuGroup('all');
+                      setActiveMenuGroup('all');
                     }}
                     className="game-btn-3d bg-[#FFE047] text-[#1F112E] px-4 py-2 rounded-xl font-display font-black text-xs sm:text-sm cursor-pointer"
                   >
@@ -1333,16 +1440,24 @@ export function LobbySetup({
               ) : (
                 <div className="space-y-7">
                   {groupedCategorySections.map(({ group, categories }) => {
+                    const isHighlighted = highlightedGroupId === group.id;
                     const isIsolated = focusedMenuGroup === group.id;
                     return (
                     <div
                       key={group.id}
+                      ref={(el) => {
+                        sectionRefs.current[group.id] = el;
+                      }}
                       data-testid={`menu-section-${group.id}`}
-                      className="lobby-library-group"
+                      className="space-y-3.5"
                     >
                       <div
-                        className="lobby-library-group-head"
-                        style={{ color: group.accentColor, borderColor: group.accentColor }}
+                        className={`border-2 border-[#1F112E] rounded-xl px-4 py-2.5 text-white font-display font-black shadow-[0_3px_0_#1F112E] flex flex-wrap items-center justify-between gap-2 transition-all duration-500 ${
+                          isHighlighted
+                            ? 'ring-4 ring-[#FFE047] shadow-[0_0_24px_rgba(255,224,71,0.75)] scale-[1.01]'
+                            : ''
+                        }`}
+                        style={{ backgroundColor: group.accentColor }}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className="text-lg leading-none" aria-hidden="true">
@@ -1350,20 +1465,28 @@ export function LobbySetup({
                           </span>
                           <div className="min-w-0">
                             <h3 className="text-sm sm:text-base font-black truncate">{group.label}</h3>
-                            <p className="text-xs font-bold text-[#1F112E]/70 truncate hidden sm:block">
+                            <p className="text-[11px] font-bold text-white/85 truncate hidden sm:block">
                               {group.description}
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="lobby-library-group-count tabular-nums">
+                          <span className="rounded-full bg-black/20 border border-white/25 px-2.5 py-0.5 text-[11px] font-black tabular-nums">
                             {categories.length} فئات
                           </span>
                           <button
                             type="button"
                             onClick={() => {
-                              handleMenuTabClick(isIsolated ? 'all' : group.id);
+                              soundFX.playClick();
+                              const nextFocus = isIsolated ? 'all' : group.id;
+                              setFocusedMenuGroup(nextFocus);
+                              setActiveMenuGroup(group.id);
+                              requestAnimationFrame(() => {
+                                requestAnimationFrame(() =>
+                                  smoothScrollToTarget(sectionRefs.current[group.id] ?? null, group.id),
+                                );
+                              });
                             }}
                             className="rounded-lg bg-[#FFFDF7] text-[#1F112E] border-2 border-[#1F112E] px-2.5 py-0.5 text-[11px] font-black cursor-pointer hover:bg-[#FFE047] transition"
                           >
@@ -1378,7 +1501,9 @@ export function LobbySetup({
                       >
                         {categories.map((cat) => {
                           const isSelected =
-                            selectedDeckId === 'curated_custom' && customCategories.includes(cat.id);
+                            selectedDeckId === 'curated_custom'
+                              ? customCategories.includes(cat.id)
+                              : activeCategoryIdsForPreflight.includes(cat.id);
                           const stats = categoryStatsById.get(cat.id) ?? getCategoryStats(cat.id);
                           const artSrc = getUploadedCategoryArt(cat.id) || cat.coverImageUrl || getCategoryCardArt(cat.id, cat.iconKey);
                           const exhausted = stats.totalCount > 0 && stats.remainingCount === 0;
@@ -1386,32 +1511,34 @@ export function LobbySetup({
                           return (
                             <div
                               key={cat.id}
-                              data-selected={isSelected}
-                              className={`group lobby-flat-card relative rounded-2xl border-2 select-none ${
+                              className={`group lobby-flat-card relative rounded-2xl border-2 transition-all select-none ${
                                 isSelected
                                   ? 'border-[#63349B] ring-[3px] ring-[#63349B]/30 shadow-[0_4px_0_#63349B]'
-                                  : 'border-transparent shadow-sm'
+                                  : 'border-transparent hover:border-[#d48441] hover:-translate-y-1 shadow-sm'
                               }`}
-                              style={{ backgroundColor: cat.accentColor || group.dotColor }}
+                              style={{ backgroundColor: '#c9e2f0' }}
                             >
                               {/* Category information and remaining question counter */}
                               <div className="lobby-flat-controls absolute z-20 flex items-start justify-between gap-1 pointer-events-none">
-                                <div className="flex items-center gap-1.5 pointer-events-none">
+                                <div className="flex items-center gap-1.5 pointer-events-auto">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      soundFX.playDialog();
-                                      setCategoryNotice(`${cat.name}: ${cat.description || 'أسئلة متنوعة'} · المستهلك: ${stats.playedCount} من ${stats.totalCount} سؤال (${stats.totalCount > 0 ? `باقي ${stats.remainingCount} سؤال` : 'فئة جديدة'})${stats.cycleCount > 0 ? ` · الدورة ${stats.cycleCount + 1}` : ''}`);
-                                    }}
+                                    onClick={() =>
+                                      setInfoTip(
+                                        `${cat.name}: ${cat.description || 'أسئلة متنوعة'} · المستهلك: ${stats.playedCount} من ${stats.totalCount} سؤال (${stats.totalCount > 0 ? `باقي ${stats.remainingCount} سؤال` : 'فئة جديدة'})${stats.cycleCount > 0 ? ` · الدورة ${stats.cycleCount + 1}` : ''}`,
+                                      )
+                                    }
                                     aria-label={`تفاصيل ${cat.name}`}
-                                    className="pointer-events-auto lobby-flat-info rounded-full bg-[#2879b8] border-2 border-white text-white flex items-center justify-center cursor-pointer shadow-sm"
+                                    className="lobby-flat-info rounded-full bg-[#2879b8] border-2 border-white text-white flex items-center justify-center cursor-pointer shadow-sm"
                                   >
                                     <Info className="w-4 h-4" />
                                   </button>
 
-                                  <span aria-hidden="true" className="lobby-library-check" data-selected={isSelected}>
-                                    {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
-                                  </span>
+                                  {isSelected && (
+                                    <span className="w-8 h-8 rounded-full bg-[#63349B] border-2 border-[#1F112E] text-white flex items-center justify-center shadow-[0_2px_0_#1F112E]">
+                                      <Check className="w-4 h-4 stroke-[3]" />
+                                    </span>
+                                  )}
                                 </div>
 
                                 <div className="flex items-center gap-1.5" dir="ltr">
@@ -1632,7 +1759,7 @@ export function LobbySetup({
               <button
                 type="button"
                 onClick={() => {
-                  if (selectedDrawerOpen) soundFX.playDeselect(); else soundFX.playDialog();
+                  soundFX.playClick();
                   setSelectedDrawerOpen((open) => !open);
                 }}
                 aria-expanded={selectedDrawerOpen}
