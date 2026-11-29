@@ -1931,3 +1931,117 @@
 }
 .yh-score-show {pointer-events:none;}
 .yh-score-show .yh-score-veil {background:#251a2d33;}
+
+
+/* Reference category library: scoped to the approved category section only. */
+.game-lobby .reference-category-library {
+  width: min(100%, 86.25vw);
+  margin-inline: auto;
+  padding: 24px;
+  border-radius: 24px;
+}
+.game-lobby .reference-category-library .reference-category-source-tabs {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.game-lobby .reference-category-library .reference-category-source-tabs > button {
+  min-height: 40px;
+  padding: 8px 16px;
+}
+.game-lobby .reference-category-library h2 {
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+.game-lobby .reference-category-library input[type="text"] {
+  min-height: 43px;
+  height: 43px;
+  border-radius: 12px;
+  padding-block: 6px;
+}
+.game-lobby .reference-category-library .reference-category-filters {
+  background: #fffdf7;
+  padding: 3px 0 6px;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.game-lobby .reference-category-library .lobby-chips-scroller {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 8px;
+  padding: 3px 1px 6px;
+  scrollbar-width: none;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+.game-lobby .reference-category-library .lobby-chips-scroller > button {
+  min-height: 40px;
+  height: 40px;
+  padding: 6px 14px;
+  flex-shrink: 0;
+  font-size: .85rem;
+  transform: none;
+  transition: none;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 #1f112e;
+}
+.game-lobby .reference-category-library .reference-category-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+.game-lobby .reference-category-library .reference-category-heading h3 {
+  flex: none;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.game-lobby .reference-category-library .reference-category-heading-mark {
+  width: 7px;
+  height: 22px;
+  border: 1.5px solid #1f112e;
+  border-radius: 5px;
+  flex: none;
+}
+.game-lobby .reference-category-library .reference-category-heading-line {
+  height: 1px;
+  flex: 1;
+  opacity: .55;
+}
+.game-lobby .reference-category-library .lobby-category-grid:has(> .lobby-flat-card) {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 13px;
+  padding: 0;
+}
+.game-lobby .reference-category-library .lobby-flat-card {
+  border-radius: 12px;
+}
+.game-lobby .reference-category-library .lobby-flat-card > button[aria-pressed] {
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
+.game-lobby .reference-category-library .lobby-flat-card .lobby-flat-media {
+  aspect-ratio: 1;
+}
+.game-lobby .reference-category-library .reference-category-tray {
+  min-height: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 7px 10px;
+}
+.game-lobby .reference-category-library .reference-category-tray > span {
+  flex: none;
+}
+@media (max-width: 767px) {
+  .game-lobby .reference-category-library {
+    width: 100%;
+    padding: 12px;
+    border-radius: 18px;
+  }
+  .game-lobby .reference-category-library .lobby-category-grid:has(> .lobby-flat-card) {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
+  }
+}
