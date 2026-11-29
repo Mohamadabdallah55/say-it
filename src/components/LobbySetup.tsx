@@ -112,7 +112,7 @@ function CategoryCardImage({
       {!loaded && !failed && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[#1F112E]/10 animate-pulse"
+          className="absolute inset-0 bg-[#1F112E]/10"
         />
       )}
       {failed ? (
@@ -428,7 +428,8 @@ export function LobbySetup({
   ]);
 
   const toggleCard = (card: LifelineType) => {
-    soundFX.playClick();
+    if (displayedCards.includes(card)) soundFX.playDeselect();
+    else soundFX.playSelect();
     const toggle = (selected: LifelineType[]) => {
       if (selected.includes(card)) return selected.filter(key => key !== card);
       const other = card === 'hint' ? 'swap_question' : card === 'swap_question' ? 'hint' : null;
@@ -463,7 +464,9 @@ export function LobbySetup({
   };
 
   const toggleCustomCategory = (catId: string) => {
-    soundFX.playClick();
+    if (customCategories.includes(catId)) soundFX.playDeselect();
+    else if (customCategories.length < 8) soundFX.playSelect();
+    else soundFX.playClick();
     setSelectedDeckId('curated_custom');
     setError(null);
     setCustomCategories((prev) => {
@@ -479,7 +482,7 @@ export function LobbySetup({
   };
 
   const clearAllCategories = () => {
-    soundFX.playClick();
+    soundFX.playDeselect();
     setSelectedDeckId('curated_custom');
     setCategoryTab('official');
     setCustomCategories([]);
@@ -580,13 +583,14 @@ export function LobbySetup({
     const tabRect = tabEl.getBoundingClientRect();
     const deltaX = tabRect.left + tabRect.width / 2 - (listRect.left + listRect.width / 2);
     if (Math.abs(deltaX) > 4) {
-      listEl.scrollBy({ left: deltaX, behavior: 'smooth' });
+      listEl.scrollBy({ left: deltaX, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
   };
 
   // A category tab is a real filter, not a long scripted scroll through every card.
   const handleMenuTabClick = (groupId: 'all' | CategoryMenuId) => {
-    soundFX.playClick();
+    if (groupId === focusedMenuGroup) return;
+    soundFX.playNavigate();
     setFocusedMenuGroup(groupId);
     centerMenuTabPill(groupId);
     requestAnimationFrame(() => {
@@ -978,7 +982,7 @@ export function LobbySetup({
                     <div key={card.key} className="power-card-tile" data-active={active} data-card={card.key}>
                       <button
                         type="button"
-                        onClick={() => { soundFX.playClick(); setCardInfo(current => current === card.key ? null : card.key); }}
+                        onClick={() => { soundFX.playDialog(); setCardInfo(current => current === card.key ? null : card.key); }}
                         aria-expanded={cardInfo === card.key}
                         aria-label={`معلومات بطاقة ${card.title}`}
                         className="power-card-info"
@@ -1105,7 +1109,7 @@ export function LobbySetup({
               >
                 <button
                   type="button"
-                  onClick={() => setCompactGrid(false)}
+                  onClick={() => { if (compactGrid) soundFX.playClick(); setCompactGrid(false); }}
                   aria-pressed={!compactGrid}
                   aria-label="عرض شبكي واسع"
                   className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg cursor-pointer transition ${
@@ -1116,7 +1120,7 @@ export function LobbySetup({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCompactGrid(true)}
+                  onClick={() => { if (!compactGrid) soundFX.playClick(); setCompactGrid(true); }}
                   aria-pressed={compactGrid}
                   aria-label="عرض شبكي مضغوط"
                   className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg cursor-pointer transition ${
@@ -1608,7 +1612,7 @@ export function LobbySetup({
               <button
                 type="button"
                 onClick={() => {
-                  soundFX.playClick();
+                  if (selectedDrawerOpen) soundFX.playDeselect(); else soundFX.playDialog();
                   setSelectedDrawerOpen((open) => !open);
                 }}
                 aria-expanded={selectedDrawerOpen}
