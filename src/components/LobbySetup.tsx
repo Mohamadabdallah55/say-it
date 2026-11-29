@@ -1378,9 +1378,7 @@ export function LobbySetup({
                       >
                         {categories.map((cat) => {
                           const isSelected =
-                            selectedDeckId === 'curated_custom'
-                              ? customCategories.includes(cat.id)
-                              : activeCategoryIdsForPreflight.includes(cat.id);
+                            selectedDeckId === 'curated_custom' && customCategories.includes(cat.id);
                           const stats = categoryStatsById.get(cat.id) ?? getCategoryStats(cat.id);
                           const artSrc = getUploadedCategoryArt(cat.id) || cat.coverImageUrl || getCategoryCardArt(cat.id, cat.iconKey);
                           const exhausted = stats.totalCount > 0 && stats.remainingCount === 0;
