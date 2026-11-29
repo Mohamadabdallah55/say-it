@@ -1,3 +1,4 @@
+import { LoadingScreen } from './LoadingScreen';
 import { ClasicoVideoPlayer } from './ClasicoVideoPlayer';
 import { subscribeRoom } from '../utils/roomConnection';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -884,13 +885,7 @@ export function GameArena({
   }
 
   if (!state) {
-    return (
-      <div className="min-h-screen game-pattern-bg flex items-center justify-center p-4">
-        <div className="game-card-frame rounded-3xl p-8 font-display font-black text-xl">
-          جارٍ تحميل مسابقة يمكن هاي...
-        </div>
-      </div>
-    );
+    return <LoadingScreen message="جارٍ الاتصال بالمباراة..." />;
   }
 
   const animateRound = !state.settings.reducedMotion && !prefersReducedMotion && !smallScreen;
