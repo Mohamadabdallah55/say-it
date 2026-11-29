@@ -2589,3 +2589,73 @@
   .game-lobby .lobby-options-panel .power-card-settings { padding: 9px; }
   .game-lobby .lobby-options-panel .power-card-grid { gap: 6px; }
 }
+
+
+/* Interface feedback / phase 4.
+   Motion is local, brief and limited to transform/opacity. Round timings,
+   media playback, board layout and existing score presentation stay intact. */
+@keyframes yh-ui-check-in {
+  from { opacity: 0; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes yh-ui-dialog-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .platform-home .platform-grid > :is(.platform-feature,.platform-join,.platform-thirty,.platform-khalf,.platform-codenames,.platform-horouf,.platform-drawing,.platform-words) {
+    animation: none;
+  }
+  .platform-modal, .platform-modal > :is(div,form) {
+    animation: yh-ui-dialog-in 160ms ease-out both;
+  }
+  .game-lobby .lobby-selected-drawer {
+    animation: yh-ui-dialog-in 140ms ease-out both;
+  }
+  .game-lobby .lobby-library-check[data-selected="true"] > svg,
+  .game-lobby .power-card-tile[data-active="true"] .power-card-check > svg,
+  .game-lobby .lobby-team-swatch[aria-pressed="true"] > svg {
+    animation: yh-ui-check-in 140ms var(--yh-motion-ease) both;
+  }
+  .game-lobby .lobby-library-tabs [role="tab"],
+  .game-lobby .lobby-match-segment-option,
+  .game-lobby .lobby-team-swatch,
+  .game-lobby .lobby-match-add,
+  .game-lobby .lobby-library-clear-search,
+  .game-lobby .lobby-flat-card > button[aria-pressed],
+  .game-lobby .power-card-select {
+    transition: transform 100ms var(--yh-motion-ease);
+  }
+  .game-lobby :is(.lobby-library-tabs [role="tab"],.lobby-match-segment-option,.lobby-team-swatch,.lobby-match-add,.lobby-library-clear-search,.power-card-select):not(:disabled):active {
+    transform: translateY(1px);
+  }
+  .game-lobby .lobby-library-clear-search:not(:disabled):active {
+    transform: translateY(-50%) scale(.96);
+  }
+  .game-lobby .lobby-flat-card > button[aria-pressed]:not(:disabled):active {
+    transform: scale(.985);
+  }
+}
+.game-lobby :is(.lobby-library-tabs [role="tab"],.lobby-match-segment-option,.lobby-team-swatch,.lobby-match-add,.lobby-library-clear-search,.power-card-select,.lobby-flat-card > button) {
+  touch-action: manipulation;
+}
+.game-lobby .lobby-flat-card .lobby-flat-media img {
+  transition-property: opacity;
+}
+.game-lobby .lobby-library .lobby-flat-card {
+  transform: none;
+}
+.platform-home :is(.platform-btn,.platform-challenge-jump,.ca-small-btn,.ca-tab),
+.game-lobby .game-btn-3d {
+  transition-property: transform;
+}
+@media (prefers-reduced-motion:reduce) {
+  .platform-modal, .platform-modal > :is(div,form),
+  .game-lobby .lobby-selected-drawer,
+  .game-lobby :is(.lobby-library-check,.power-card-check,.lobby-team-swatch) > svg {
+    animation: none !important;
+  }
+}
+.reduced-motion :is(.platform-modal,.lobby-selected-drawer,.lobby-library-check > svg,.power-card-check > svg,.lobby-team-swatch > svg) {
+  animation: none !important;
+}
