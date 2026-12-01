@@ -198,8 +198,9 @@ test('PDF extraction, 5-category matrix plan, sequential 5-batch + self-healing 
     ),
   );
   assert.deepEqual(
-    progressEvents.map((e) => e.stage),
-    ['category', 'category', 'category', 'category', 'category', 'healing', 'complete'],
+    progressEvents.map((e) => [e.stage, e.categoryIndex]),
+    [1, 1, 2, 2, 3, 3, 4, 4, 5, 5].map(categoryIndex => ['category', categoryIndex])
+      .concat([['healing', 5], ['healing', 5], ['complete', 5]]),
   );
 
   // Verify deck regeneration action preserves other edited/approved questions

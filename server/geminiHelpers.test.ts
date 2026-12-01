@@ -58,7 +58,7 @@ test('Gemini error classification & Arabic formatting handles 404, 429, 403, 503
 
   const err403 = new Error('403 PERMISSION_DENIED API_KEY_INVALID');
   assert.equal(isAuthOrKeyError(err403), true);
-  assert.match(formatGeminiError(err403), /Settings > Secrets/);
+  assert.match(formatGeminiError(err403), /Environment على Render/);
 
   const errThinking = new Error('400 INVALID_ARGUMENT: thinkingLevel is not supported');
   assert.equal(isUnsupportedThinkingError(errThinking), true);

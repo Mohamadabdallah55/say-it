@@ -1243,8 +1243,9 @@
   box-shadow:0 3px #b4a78d;
 }
 .game-lobby .lobby-flat-card:has(button[aria-pressed="true"]) {
-  border-color:#6d38a3;
-  box-shadow:0 0 0 2px #6d38a3,0 4px #291b40;
+  border-color:color-mix(in srgb,var(--category-glow-color,#35bf77) 72%,white);
+  box-shadow:0 0 0 2px #fff5c9,0 0 16px 5px color-mix(in srgb,var(--category-glow-color,#35bf77) 76%,transparent),0 4px #291b40;
+  animation:category-card-glow 1.45s ease-in-out infinite alternate;
 }
 .game-lobby .lobby-flat-card > button[aria-pressed] {
   aspect-ratio:1/1;
@@ -1263,8 +1264,20 @@
   overflow:hidden;
 }
 .game-lobby .lobby-flat-card .lobby-flat-media img {
-  object-fit:cover;
+  object-fit:contain;
+  object-position:center;
   height:100%;width:100%;
+  padding:clamp(7px,.9vw,13px) clamp(7px,.9vw,13px) 18px;
+  border-radius:14px;
+  transition:filter .24s ease,transform .28s cubic-bezier(.2,.8,.2,1);
+}
+.game-lobby .lobby-flat-card:has(button[aria-pressed="true"]) .lobby-flat-media img {
+  filter:saturate(1.48) brightness(1.16) drop-shadow(0 0 10px color-mix(in srgb,var(--category-glow-color,#35bf77) 80%,transparent));
+  transform:scale(1.012);
+}
+@keyframes category-card-glow {
+  from {box-shadow:0 0 0 2px #fff5c9,0 0 12px 3px color-mix(in srgb,var(--category-glow-color,#35bf77) 58%,transparent),0 4px #291b40;}
+  to {box-shadow:0 0 0 3px #fff5c9,0 0 22px 8px color-mix(in srgb,var(--category-glow-color,#35bf77) 88%,transparent),0 4px #291b40;}
 }
 .game-lobby .lobby-flat-title {
   position:absolute;
@@ -1303,6 +1316,9 @@
   .game-lobby .lobby-flat-controls {inset:4px 4px auto;}
   .game-lobby .lobby-flat-info {width:28px;height:28px;}
   .game-lobby .lobby-flat-count {white-space:normal;font-size:9px;padding:3px 5px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .game-lobby .lobby-flat-card:has(button[aria-pressed="true"]) {animation:none;}
 }
 
 /* Square category board, consistent with the category picker. Only BOARD is

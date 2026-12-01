@@ -8,4 +8,4 @@ export const RASHIDUN_CATEGORY: DeckCategory = {
   accentColor: '#1E6F5C',
 };
 
-export const RASHIDUN_COUNT = 55;
+export const RASHIDUN_COUNT = 90;
