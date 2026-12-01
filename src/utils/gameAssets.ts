@@ -5,13 +5,12 @@ export { LIFELINE_CARD_ART, CATEGORY_REAL_ART, CATEGORY_3D_ART, CATEGORY_TILE_AR
 // Uploaded square covers use stable category IDs as filenames. Vite includes
 // only files actually present, so the previous art remains a safe fallback.
 const uploadedCategoryCovers = import.meta.glob<string>(
-  '../assets/category-covers/*.{webp,jpg}',
+  '../assets/category-covers/*.webp',
   { eager: true, query: '?url', import: 'default' },
 );
 
 export function getUploadedCategoryArt(categoryId: string): string | undefined {
-  const direct = uploadedCategoryCovers[`../assets/category-covers/${categoryId}.webp`]
-    || uploadedCategoryCovers[`../assets/category-covers/${categoryId}.jpg`];
+  const direct = uploadedCategoryCovers[`../assets/category-covers/${categoryId}.webp`];
   if (direct) return direct;
   // Historical artwork in the supplied cover pack uses the shorter filename.
   if (categoryId === 'cat_history') return uploadedCategoryCovers['../assets/category-covers/history.webp'];

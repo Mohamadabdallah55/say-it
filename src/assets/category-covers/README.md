@@ -1,3 +1,3 @@
 # Category covers
 
-Place square WebP or JPEG artwork in this folder, using the exact category ID as its filename (for example `cat_quran_media.jpg`). Matching covers are shared by the lobby, home preview, and challenge arena; unmatched categories continue to use their existing fallback. No question bank changes are needed.
+Place square WebP artwork in this folder, using the exact category ID as its filename (e.g. `cat_quran_media.webp`). The lobby and game arena automatically use matching uploaded artwork; if a matching file is absent, the existing cover is used. Optional artwork with unmatched filenames is not shown until its category ID is assigned. No question bank changes are needed.
