@@ -1264,16 +1264,13 @@
   overflow:hidden;
 }
 .game-lobby .lobby-flat-card .lobby-flat-media img {
-  object-fit:contain;
+  object-fit:cover;
   object-position:center;
   height:100%;width:100%;
-  padding:clamp(7px,.9vw,13px) clamp(7px,.9vw,13px) 18px;
-  border-radius:14px;
-  transition:filter .24s ease,transform .28s cubic-bezier(.2,.8,.2,1);
+  transition:filter .24s ease;
 }
 .game-lobby .lobby-flat-card:has(button[aria-pressed="true"]) .lobby-flat-media img {
   filter:saturate(1.48) brightness(1.16) drop-shadow(0 0 10px color-mix(in srgb,var(--category-glow-color,#35bf77) 80%,transparent));
-  transform:scale(1.012);
 }
 @keyframes category-card-glow {
   from {box-shadow:0 0 0 2px #fff5c9,0 0 12px 3px color-mix(in srgb,var(--category-glow-color,#35bf77) 58%,transparent),0 4px #291b40;}
