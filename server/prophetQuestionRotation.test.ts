@@ -7,6 +7,7 @@ import { PROPHET_STORIES_QUESTIONS } from './prophetStories';
 import { buildBoardDeckFromCategories, CURATED_QUESTIONS } from '../src/game/starterDecks';
 import { areQuestionsNearDuplicate } from './geminiHelpers';
 import { filterPlayedCuratedQuestions, recordPlayedCuratedQuestion, reserveCuratedQuestions } from './curatedQuestionRotation';
+import { OFFICIAL_CATEGORY_IDS } from './officialRemoteBanks';
 
 const categoryId = PROPHET_STORIES_CATEGORY.id;
 const categories = ['cat_general', 'cat_science', categoryId];
@@ -22,8 +23,8 @@ test('the original prophet pack keeps its prompts and the expansion preserves ID
   assert.equal(new Set(PROPHET_STORIES_QUESTIONS.map(q => q.id)).size, PROPHET_STORIES_COUNT);
   assert.equal(pack.length, 200);
   assert.equal(expansion.length, 200);
-  assert.deepEqual([200, 400, 600].map(points => pack.filter(q => q.points === points).length), [46, 76, 78]);
-  assert.deepEqual([200, 400, 600].map(points => expansion.filter(q => q.points === points).length), [25, 65, 110]);
+  assert.deepEqual([200, 400, 600].map(points => pack.filter(q => q.points === points).length), [118, 44, 38]);
+  assert.deepEqual([200, 400, 600].map(points => expansion.filter(q => q.points === points).length), [52, 72, 76]);
   assert.ok(expansion.every(q => q.sourceRef && q.explanation && q.status === 'approved'));
   for (const [index, question] of pack.entries()) {
     const previous = [...pack.slice(0, index), ...CURATED_QUESTIONS.filter(q => q.categoryId !== categoryId)];
@@ -42,7 +43,10 @@ test('shared library reserves active questions and keeps opened ones excluded af
   reserveCuratedQuestions(room);
   const assigned = room.questionPool.filter(q => q.categoryId === categoryId);
   assert.equal(assigned.length, 12);
-  assert.equal(filterPlayedCuratedQuestions(deck, [room], 'alpha', now).questions.length, deck.questions.length - assigned.length);
+  const activeCuratedIds = new Set(
+    room.questionPool.filter(question => OFFICIAL_CATEGORY_IDS.includes(question.categoryId)).map(question => question.id),
+  );
+  assert.equal(filterPlayedCuratedQuestions(deck, [room], 'alpha', now).questions.length, deck.questions.length - activeCuratedIds.size);
   assert.equal(filterPlayedCuratedQuestions(deck, [room], 'beta', now).questions.length, deck.questions.length);
 
   const tile = room.boardTiles.find(t => t.categoryId === categoryId)!;

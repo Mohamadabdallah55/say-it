@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   Check,
   ChevronDown,
@@ -1309,7 +1310,10 @@ export function LobbySetup({
                                   ? 'border-[#63349B] ring-[3px] ring-[#63349B]/30 shadow-[0_4px_0_#63349B]'
                                   : 'border-transparent hover:border-[#d48441] hover:-translate-y-1 shadow-sm'
                               }`}
-                              style={{ backgroundColor: '#c9e2f0' }}
+                              style={{
+                                backgroundColor: '#c9e2f0',
+                                '--category-glow-color': cat.accentColor || '#35bf77',
+                              } as CSSProperties}
                             >
                               {/* Category information and remaining question counter */}
                               <div className="lobby-flat-controls absolute z-20 flex items-start justify-between gap-1 pointer-events-none">

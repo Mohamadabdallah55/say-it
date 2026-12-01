@@ -29,7 +29,7 @@ test('Jordan Brands category is registered in curated catalog without removing e
   assert.ok(ALL_CURATED_CATEGORIES.some((c) => c.id === 'cat_prophet_stories'));
 });
 
-test('Jordan Brands source dataset has 100 ordered entries and every approved question is direct Q&A with a valid local image asset', () => {
+test('Jordan Brands source dataset has 100 ordered entries and every approved question uses verified imagery', () => {
   assert.equal(JORDAN_BRANDS_ALL_ROWS.length, JORDAN_BRANDS_TOTAL_SOURCE_COUNT);
   assert.ok(JORDAN_BRANDS_QUESTIONS.length >= 60, 'Should have a rich set of visually verified playable logos');
 
@@ -43,28 +43,31 @@ test('Jordan Brands source dataset has 100 ordered entries and every approved qu
   const seenImages = new Set<string>();
 
   for (const q of JORDAN_BRANDS_QUESTIONS) {
+    const sourceRow = JORDAN_BRANDS_ALL_ROWS.find((row) => row.id === q.id)!;
     assert.equal(q.categoryId, JORDAN_BRANDS_CATEGORY.id);
     assert.equal(q.questionType, 'direct_qa');
     assert.equal(q.prompt, JORDAN_BRANDS_PROMPT);
-    assert.equal(q.prompt, 'ما هذا الشعار؟');
     assert.equal(q.options, undefined);
     assert.equal(q.correctOptionIndex, undefined);
     assert.equal(q.status, 'approved');
     assert.ok(!seenIds.has(q.id), `Duplicate id ${q.id}`);
     seenIds.add(q.id);
 
-    assert.ok(
-      q.imageUrl && q.imageUrl.startsWith('/assets/jordan_brands_nostalgia/'),
-      `Must use local image path for ${q.id}`,
-    );
-    assert.ok(!q.imageUrl.startsWith('http'), `Must never use external URL for ${q.id}`);
+    assert.ok(q.imageUrl, `Missing image path for ${q.id}`);
+    const localImage = q.imageUrl.startsWith('/assets/jordan_brands_nostalgia/');
+    const trustedRemoteImage = q.imageUrl.startsWith('https://') &&
+      sourceRow.asset_source_method === 'manufacturer_remote' &&
+      /^(?:www\.ezeidan\.com|jordinajo\.com|www\.subeih\.com|dnc-factory\.com)$/.test(new URL(q.imageUrl).hostname);
+    assert.ok(localImage || trustedRemoteImage, `Untrusted image source for ${q.id}`);
     assert.ok(!seenImages.has(q.imageUrl), `Duplicate image path ${q.imageUrl}`);
     seenImages.add(q.imageUrl);
 
-    const diskPath = path.join(process.cwd(), 'public', q.imageUrl.replace(/^\//, ''));
-    assert.ok(fs.existsSync(diskPath), `Missing local image file on disk: ${diskPath}`);
-    const stat = fs.statSync(diskPath);
-    assert.ok(stat.size > 200, `Local image file is too small/empty: ${diskPath}`);
+    if (localImage) {
+      const diskPath = path.join(process.cwd(), 'public', q.imageUrl.replace(/^\//, ''));
+      assert.ok(fs.existsSync(diskPath), `Missing local image file on disk: ${diskPath}`);
+      const stat = fs.statSync(diskPath);
+      assert.ok(stat.size > 200, `Local image file is too small/empty: ${diskPath}`);
+    }
 
     assert.ok(tiers.has(q.points), `Invalid points ${q.points} for ${q.id}`);
     tiers.set(q.points, (tiers.get(q.points) || 0) + 1);
@@ -142,7 +145,7 @@ test('Jordan Brands deck passes preflight check, supports account rotation, and 
   const projectorPlaying = sanitizeStateForRole(room, 'projector');
   assert.ok(projectorPlaying.activeRound);
   assert.equal(projectorPlaying.activeRound.questionType, 'direct_qa');
-  assert.equal(projectorPlaying.activeRound.prompt, 'ما هذا الشعار؟');
+  assert.equal(projectorPlaying.activeRound.prompt, JORDAN_BRANDS_PROMPT);
   assert.equal(projectorPlaying.activeRound.options, undefined);
   assert.equal(projectorPlaying.activeRound.answer, undefined);
   assert.equal(projectorPlaying.activeRound.explanation, undefined);
