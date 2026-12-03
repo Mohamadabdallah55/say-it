@@ -1,0 +1,26 @@
+name: Say It Smart Engine
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/game/questionDifficultyEngine.ts'
+      - 'src/game/types.ts'
+      - 'src/game/starterDecks.ts'
+      - 'src/game/pdfValidation.ts'
+      - 'server/roomStore.ts'
+      - 'scripts/auditQuestionDifficulty.ts'
+      - 'scripts/questionDifficultyEngine.test.ts'
+      - 'package.json'
+      - '.github/workflows/say-it-smart-engine.yml'
+  push:
+    branches: [feat/say-it-smart-engine]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test:difficulty
+      - run: bun run lint
+      - run: bun run build
