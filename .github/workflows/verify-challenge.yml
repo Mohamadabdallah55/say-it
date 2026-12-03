@@ -81,6 +81,8 @@ jobs:
         run: bun run lint
       - name: Four-picture regression tests
         run: bunx tsx --test server/fourPicturesQuestions.test.ts
+      - name: Jordan nostalgia replacement regression tests
+        run: bunx tsx --test src/game/jordanNostalgia.test.ts
       - name: Remote deck recovery regression tests
         run: bunx tsx --test src/game/remoteDecks.test.ts
       - name: Static compression and HTTP regression tests
