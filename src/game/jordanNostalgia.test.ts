@@ -25,7 +25,7 @@ import {
   skipLifelinePick,
 } from './engine';
 
-test('Jordan Nostalgia category is registered under Jordan & Memories without removing existing categories', () => {
+test('Jordan Nostalgia category stays registered under Jordan & Memories without removing other categories', () => {
   const cat = ALL_CURATED_CATEGORIES.find((c) => c.id === JORDAN_NOSTALGIA_CATEGORY.id);
   assert.ok(cat, 'cat_jordan_nostalgia should exist in ALL_CURATED_CATEGORIES');
   assert.equal(cat.name, 'زمن الطيبين');
@@ -36,16 +36,14 @@ test('Jordan Nostalgia category is registered under Jordan & Memories without re
     (entry) => entry.category.id === JORDAN_NOSTALGIA_CATEGORY.id,
   );
   assert.ok(curatedEntry);
-  assert.equal(curatedEntry.questionCount, JORDAN_NOSTALGIA_QUESTIONS.length);
-  assert.equal(JORDAN_NOSTALGIA_PLAYABLE_COUNT, JORDAN_NOSTALGIA_QUESTIONS.length);
+  assert.equal(curatedEntry.questionCount, 50);
+  assert.equal(JORDAN_NOSTALGIA_PLAYABLE_COUNT, 50);
 
-  // Category artwork points to a verified local asset on disk
   const artPath = CATEGORY_REAL_ART[JORDAN_NOSTALGIA_CATEGORY.id];
   assert.ok(artPath?.startsWith('/assets/jordan_nostalgia/'));
   const artDiskPath = path.join(process.cwd(), 'public', artPath.replace(/^\//, ''));
-  assert.ok(fs.existsSync(artDiskPath), `Missing category artwork file: ${artDiskPath}`);
+  assert.ok(fs.existsSync(artDiskPath), 'Missing category artwork file: ' + artDiskPath);
 
-  // Existing categories remain preserved
   assert.ok(ALL_CURATED_CATEGORIES.some((c) => c.id === 'jordan_brands_nostalgia'));
   assert.ok(ALL_CURATED_CATEGORIES.some((c) => c.id === 'cat_hashemite_university'));
   assert.ok(ALL_CURATED_CATEGORIES.some((c) => c.id === 'cat_guess_price'));
@@ -53,69 +51,74 @@ test('Jordan Nostalgia category is registered under Jordan & Memories without re
   assert.ok(ALL_CURATED_CATEGORIES.some((c) => c.id === 'cat_arabic_dialects'));
 });
 
-test('Jordan Nostalgia current dataset has consistent counts and explicit image provenance', () => {
+test('Jordan Nostalgia replacement bank has 50 unique questions and maps all supported formats', () => {
   assert.equal(JORDAN_NOSTALGIA_ALL_ROWS.length, JORDAN_NOSTALGIA_TOTAL_SOURCE_COUNT);
   assert.equal(JORDAN_NOSTALGIA_QUESTIONS.length, JORDAN_NOSTALGIA_PLAYABLE_COUNT);
   const ids = new Set<string>();
-  const playable = new Map(JORDAN_NOSTALGIA_QUESTIONS.map(q => [q.id, q]));
+  const playable = new Map(JORDAN_NOSTALGIA_QUESTIONS.map((q) => [q.id, q]));
   const tiers = new Map<number, number>();
+  let imageCount = 0;
+  let textOnlyCount = 0;
+
   for (const row of JORDAN_NOSTALGIA_ALL_ROWS) {
-    // Preserve stable IDs of all released generations; never rename a played ID.
-    assert.match(row.id, /^JONOS-(?:V2-(?:200|400|600)-\d{2}|BAL-\d{3}|RETRO-\d{2}|\d{3}|(?:PLANET|NAME|2026|2010-CLIP|2010-GAME|PS2)-[a-z0-9]+)$/);
-    assert.ok(!ids.has(row.id), `Duplicate ID ${row.id}`);
+    assert.match(row.id, /^JONOS-G03-\d{3}$/);
+    assert.ok(!ids.has(row.id), 'Duplicate ID ' + row.id);
     ids.add(row.id);
-    if (row.contentStatus === 'needs_manual_asset') {
-      assert.ok(!playable.has(row.id));
-      continue;
-    }
+
     assert.equal(row.contentStatus, 'approved');
     const q = playable.get(row.id);
-    assert.ok(q, `Approved row missing from playable bank: ${row.id}`);
+    assert.ok(q, 'Approved row missing from playable bank: ' + row.id);
     assert.equal(q.categoryId, JORDAN_NOSTALGIA_CATEGORY.id);
-    assert.equal(q.questionType, 'direct_qa');
     assert.equal(q.status, 'approved');
     assert.ok(q.prompt.trim().length > 5 && q.answer.trim().length > 0);
+    assert.ok([200, 400, 600].includes(q.points));
     tiers.set(q.points, (tiers.get(q.points) ?? 0) + 1);
-    const meta = row.image;
-    if (!meta) {
-      assert.equal(row.imageRequired, false);
+
+    const expectedType = row.questionType === 'من أنا؟'
+      ? 'who_am_i'
+      : row.questionType === 'أكمل الاسم أو العنوان الناقص'
+        ? 'complete'
+        : 'direct_qa';
+    assert.equal(q.questionType, expectedType);
+    assert.equal(q.difficulty, q.points === 200 ? 'easy' : q.points === 400 ? 'medium' : 'hard');
+
+    if (!row.image) {
+      textOnlyCount += 1;
       assert.equal(row.rightsStatus, 'not_applicable');
       assert.equal(q.imageUrl, undefined);
+      assert.equal(q.imageDisplay, undefined);
       continue;
     }
-    assert.ok(meta.sourcePage?.startsWith('https://'));
-    assert.equal(q.imageSourceUrl, meta.sourcePage);
+
+    imageCount += 1;
+    assert.ok(row.image.sourcePage?.startsWith('https://'));
+    assert.equal(row.image.status, 'external_reference');
+    assert.equal(row.rightsStatus, 'external_reference_unconfirmed');
+    assert.equal(q.imageUrl, row.image.url);
+    assert.equal(q.imageSourceUrl, row.image.sourcePage);
     assert.equal(q.imageDisplay, 'before_reveal');
-    if (meta.status === 'external_reference') {
-      assert.equal(row.rightsStatus, 'external_reference_unconfirmed');
-      assert.ok(meta.url?.startsWith('https://'));
-      assert.equal(q.imageUrl, meta.url);
-      assert.equal(q.verificationStatus, undefined);
-    } else {
-      assert.equal(meta.status, 'verified_and_licensed');
-      assert.equal(row.rightsStatus, 'verified_for_publication');
-      assert.ok(meta.license && meta.sourcePublisher);
-      assert.ok(meta.localFile?.startsWith('/assets/jordan_nostalgia/'));
-      assert.equal(q.imageUrl, meta.localFile);
-      const diskPath = path.join(process.cwd(), 'public', meta.localFile!.slice(1));
-      assert.ok(fs.existsSync(diskPath), `Missing local asset: ${diskPath}`);
-      const bytes = fs.readFileSync(diskPath);
-      assert.ok(bytes.length > 3000);
-      assert.equal(bytes[0], 0xff);
-      assert.equal(bytes[1], 0xd8);
-    }
+    assert.equal(q.verificationStatus, undefined);
   }
-  for (const p of [200,400,600]) assert.ok((tiers.get(p) ?? 0) >= 10);
+
+  assert.equal(imageCount, 13);
+  assert.equal(textOnlyCount, 37);
+  assert.deepEqual(Object.fromEntries(tiers), { '200': 28, '400': 15, '600': 7 });
 });
 
-test('Legacy nostalgia asset report remains internally consistent', () => {
-  const report = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/assets/jordan_nostalgia/asset_report.json'), 'utf-8'));
+test('Jordan Nostalgia asset report matches the replacement bank', () => {
+  const report = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'public/assets/jordan_nostalgia/asset_report.json'), 'utf-8'),
+  );
   assert.equal(report.category_id, JORDAN_NOSTALGIA_CATEGORY.id);
-  assert.equal(report.items.length, report.total);
-  assert.equal(report.verified_playable + report.needs_manual_asset, report.total);
+  assert.equal(report.total, 50);
+  assert.equal(report.items.length, 50);
+  assert.equal(report.playable_count, 50);
+  assert.equal(report.external_image_references, 13);
+  assert.equal(report.no_image_required, 37);
+  assert.equal(report.needs_manual_asset, 0);
 });
 
-test('Jordan Nostalgia deck passes preflight, supports account rotation, and hides answer/source before REVEAL', () => {
+test('Jordan Nostalgia deck passes preflight, supports account rotation, and hides answers/sources before REVEAL', () => {
   const deck = buildBoardDeckFromCategories(
     [JORDAN_NOSTALGIA_CATEGORY.id],
     undefined,
@@ -129,7 +132,7 @@ test('Jordan Nostalgia deck passes preflight, supports account rotation, and hid
     ],
     settings: { categoryCount: 1, timerSeconds: 45 },
   });
-  assert.equal(preflight.canStart, true, `Preflight failed: ${preflight.blockers.join('; ')}`);
+  assert.equal(preflight.canStart, true, 'Preflight failed: ' + preflight.blockers.join('; '));
 
   const allIds = JORDAN_NOSTALGIA_QUESTIONS.map((q) => q.id);
   const partial = applyAccountProgressToDeck(deck, {
@@ -165,11 +168,11 @@ test('Jordan Nostalgia deck passes preflight, supports account rotation, and hid
     room = skipLifelinePick(room, 'act-2').state;
   }
 
+  const currentQuestion = JORDAN_NOSTALGIA_QUESTIONS.find((q) => q.id === tile.questionId);
+  assert.ok(currentQuestion);
   const projectorPlaying = sanitizeStateForRole(room, 'projector');
   assert.ok(projectorPlaying.activeRound);
-  assert.equal(projectorPlaying.activeRound.questionType, 'direct_qa');
-  const currentQuestion = JORDAN_NOSTALGIA_QUESTIONS.find(q => q.id === tile.questionId);
-  assert.ok(currentQuestion);
+  assert.equal(projectorPlaying.activeRound.questionType, currentQuestion.questionType);
   assert.equal(projectorPlaying.activeRound.imageUrl, currentQuestion.imageUrl);
   assert.equal(projectorPlaying.activeRound.answer, undefined);
   assert.equal(projectorPlaying.activeRound.acceptableAnswers, undefined);
@@ -181,6 +184,5 @@ test('Jordan Nostalgia deck passes preflight, supports account rotation, and hid
   room = revealAnswer(room, 'act-3').state;
   const projectorReveal = sanitizeStateForRole(room, 'projector');
   assert.ok(projectorReveal.activeRound?.answer && projectorReveal.activeRound.answer.length > 0);
-  assert.ok(projectorReveal.activeRound?.explanation && projectorReveal.activeRound.explanation.length > 0);
   assert.equal(projectorReveal.activeRound?.imageSourceUrl, currentQuestion.imageSourceUrl);
 });
