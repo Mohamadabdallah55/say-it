@@ -9,12 +9,12 @@ type CategoryProfile =
 const normalize = (value: string): string =>
   (value || '')
     .normalize('NFKC')
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا')
     .replace(/ى/g, 'ي')
     .toLowerCase()
-    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 
 const clamp = (value: number, min: number, max: number) =>
@@ -94,9 +94,9 @@ export function assessQuestionDifficulty(
   };
   addSignal(typeDelta[question.questionType] ?? 0, 'تم احتساب نوع السؤال.');
 
-  if (/^(ما عاصمة|ما هي عاصمة|ما عاصمه|ما هي عاصمه)\\b/.test(prompt)) {
+  if (/^(ما عاصمة|ما هي عاصمة|ما عاصمه|ما هي عاصمه)\b/.test(prompt)) {
     addSignal(-14, 'سؤال عاصمة مباشر.');
-  } else if (/^(كم عدد|ما لون|ما اسم|من هو|من هي|في اي دولة يقع|اكمل|what is the capital of|how many|who is)\\b/.test(prompt)) {
+  } else if (/^(كم عدد|ما لون|ما اسم|من هو|من هي|في اي دولة يقع|اكمل|what is the capital of|how many|who is)\b/.test(prompt)) {
     addSignal(-9, 'صيغة استرجاع مباشر.');
   }
 
@@ -104,7 +104,7 @@ export function assessQuestionDifficulty(
     addSignal(12, 'يتطلب تفسيراً أو مقارنة أو استنتاجاً.');
   }
 
-  if (/\\b(19|20)\\d{2}\\b|\\d{1,2}:\\d{2}|الدقيقه|الموسم|الجوله|رقم قياسي/.test(prompt)) {
+  if (/\b(19|20)\d{2}\b|\d{1,2}:\d{2}|الدقيقه|الموسم|الجوله|رقم قياسي/.test(prompt)) {
     addSignal(6, 'يتضمن تفصيلاً زمنياً أو رقمياً محدداً.');
   }
 
