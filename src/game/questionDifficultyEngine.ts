@@ -94,9 +94,9 @@ export function assessQuestionDifficulty(
   };
   addSignal(typeDelta[question.questionType] ?? 0, 'تم احتساب نوع السؤال.');
 
-  if (/^(ما عاصمة|ما هي عاصمة|ما عاصمه|ما هي عاصمه)\b/.test(prompt)) {
+  if (/^(ما عاصمة|ما هي عاصمة|ما عاصمه|ما هي عاصمه)/.test(prompt)) {
     addSignal(-14, 'سؤال عاصمة مباشر.');
-  } else if (/^(كم عدد|ما لون|ما اسم|من هو|من هي|في اي دولة يقع|اكمل|what is the capital of|how many|who is)\b/.test(prompt)) {
+  } else if (/^(كم عدد|ما لون|ما اسم|من هو|من هي|في اي دولة يقع|اكمل|what is the capital of|how many|who is)/.test(prompt)) {
     addSignal(-9, 'صيغة استرجاع مباشر.');
   }
 
