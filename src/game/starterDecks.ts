@@ -1,6 +1,7 @@
 import generalMixDeck from '../../decks/general-knowledge-mix/deck.json';
 import { SERVER_CURATED_CATEGORIES } from './curatedBanks';
 import type { DeckCategory, QuizDeck, QuizQuestion } from './types';
+import { applyQuestionDifficultyEngine } from './questionDifficultyEngine';
 
 const nowIso = '2026-11-16T00:00:00.000Z';
 
@@ -489,9 +490,9 @@ export const STARTER_DEMO_DECK: QuizDeck = {
   createdAt: nowIso,
   updatedAt: nowIso,
   categories: STARTER_CATEGORIES,
-  questions: CURATED_QUESTIONS.filter((item) =>
+  questions: applyQuestionDifficultyEngine(CURATED_QUESTIONS.filter((item) =>
     STARTER_CATEGORIES.some((cat) => cat.id === item.categoryId),
-  ),
+  )),
 };
 
 export function buildBoardDeckFromCategories(
@@ -534,6 +535,6 @@ export function buildBoardDeckFromCategories(
     createdAt: now,
     updatedAt: now,
     categories: finalCats,
-    questions: Array.from(dedupQuestions.values()),
+    questions: applyQuestionDifficultyEngine(Array.from(dedupQuestions.values())),
   };
 }

@@ -1,6 +1,7 @@
 import { PROPHET_STORIES_CATEGORY } from './prophetStories';
 import { JORDAN_NOSTALGIA_CATEGORY, JORDAN_NOSTALGIA_PLANET_CELLS } from './jordanNostalgia';
 import { isFootballQuestion, pickDiverseFootballQuestion } from './footballQuestionDiversity';
+import { applyQuestionDifficultyEngine } from './questionDifficultyEngine';
 import type {
   BoardTileState,
   DeckCategory,
@@ -431,7 +432,7 @@ export function validateQuizQuestion(
     regeneratedCount: question.regeneratedCount ?? 0,
   };
 
-  return { valid: true, normalized };
+  return { valid: true, normalized: applyQuestionDifficultyEngine([normalized])[0] ?? normalized };
 }
 
 export function isDeckReadyForPlay(deck: QuizDeck): boolean {

@@ -121,6 +121,21 @@ export interface ExtractedPdfVisual {
   height?: number;
 }
 
+export interface QuestionDifficultyAudit {
+  engineVersion: string;
+  fingerprint: string;
+  profile: string;
+  score: number;
+  confidence: number;
+  currentPoints: number;
+  suggestedPoints: 200 | 400 | 600;
+  appliedPoints: number;
+  decision: 'auto_reclassified' | 'would_reclassify' | 'kept' | 'needs_review';
+  applied: boolean;
+  reasons: string[];
+  qualityFlags: string[];
+}
+
 export interface QuizQuestion {
   id: string;
   categoryId: string;
@@ -174,6 +189,8 @@ export interface QuizQuestion {
   status: CardStatus;
   rejectionReason?: string;
   regeneratedCount?: number;
+  /** Deterministic difficulty assessment; original question text and answer remain unchanged. */
+  difficultyAudit?: QuestionDifficultyAudit;
 }
 
 export interface SuggestedCategoryOutline {
