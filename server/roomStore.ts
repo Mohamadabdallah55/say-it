@@ -46,6 +46,7 @@ import { refreshElClasicoPhotos } from './elClasico';
 import { filterPlayedCuratedQuestions, recordPlayedCuratedQuestion, reserveCuratedQuestions } from './curatedQuestionRotation';
 import { categoryPointValues, resolveDeckDifficulties, runBoardPreflightCheck, validateAndImportDeckJson } from '../src/game/pdfValidation';
 import { buildBoardDeckFromCategories, STARTER_DEMO_DECK } from '../src/game/starterDecks';
+import { applyQuestionDifficultyEngine } from '../src/game/questionDifficultyEngine';
 import type {
   ClientRole,
   DeckCategory,
@@ -184,7 +185,8 @@ class RoomManager {
     }
 
     // Shuffle before applying play history so unseen questions keep priority when a cycle resets.
-    const questions = [...deck.questions];
+    // Final safety net for saved, imported, recovered, and legacy question decks.
+    const questions = applyQuestionDifficultyEngine([...deck.questions]);
     for (let index = questions.length - 1; index > 0; index--) {
       const other = crypto.randomInt(index + 1);
       [questions[index], questions[other]] = [questions[other], questions[index]];
