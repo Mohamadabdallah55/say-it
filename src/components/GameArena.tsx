@@ -16,6 +16,8 @@ import {
   HelpCircle,
   Home,
   Minus,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Plus,
@@ -422,6 +424,7 @@ export function GameArena({
   onNewGame,
 }: GameArenaProps) {
   const [state, setState] = useState<ArenaState | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const commandPending = useRef(false);
@@ -443,6 +446,20 @@ export function GameArena({
   const [failedNostalgiaVideoRound, setFailedNostalgiaVideoRound] = useState<string | null>(null);
   const [actingQr, setActingQr] = useState<{ actingPath: string; actingUrl: string; qrDataUrl: string } | null>(null);
   const prefersReducedMotion = useReducedMotion();
+  useEffect(() => {
+    type WebkitFullscreenDocument = Document & { webkitFullscreenElement?: Element | null };
+    const syncFullscreen = () => {
+      const fullscreenDocument = document as WebkitFullscreenDocument;
+      setIsFullscreen(Boolean(document.fullscreenElement || fullscreenDocument.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    syncFullscreen();
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, []);
   const [smallScreen, setSmallScreen] = useState(() => window.matchMedia('(max-width: 767px)').matches);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
@@ -889,6 +906,30 @@ export function GameArena({
     await sendCommand('AWARD_ROUND', { winningTeamIds: teamIds });
   };
 
+  const toggleFullscreen = async () => {
+    type WebkitFullscreenDocument = Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    type WebkitFullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    const fullscreenDocument = document as WebkitFullscreenDocument;
+    const fullscreenRoot = document.documentElement as WebkitFullscreenElement;
+    try {
+      if (document.fullscreenElement || fullscreenDocument.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else await fullscreenDocument.webkitExitFullscreen?.();
+      } else if (fullscreenRoot.requestFullscreen) {
+        await fullscreenRoot.requestFullscreen();
+      } else if (fullscreenRoot.webkitRequestFullscreen) {
+        await fullscreenRoot.webkitRequestFullscreen();
+      } else {
+        setCommandError('ملء الشاشة غير مدعوم في هذا المتصفح.');
+      }
+    } catch {
+      setCommandError('تعذر تفعيل ملء الشاشة. جرّب من قائمة المتصفح.');
+    }
+  };
+
   // Build the category index once per board snapshot, not on every UI clock tick.
   const boardTilesByCategory = useMemo(() => {
     const groups = new Map<string, NonNullable<ArenaState['boardTiles']>>();
@@ -1009,6 +1050,16 @@ export function GameArena({
         !animateRound ? 'reduced-motion' : ''
       }`}
     >
+      <button
+        type="button"
+        onClick={() => { void toggleFullscreen(); }}
+        title={isFullscreen ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'}
+        aria-label={isFullscreen ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'}
+        aria-pressed={isFullscreen}
+        className="fixed left-3 top-3 z-[80] flex h-9 w-9 items-center justify-center rounded-xl border border-[#1F112E]/25 bg-[#FFF9E9]/85 text-[#1F112E]/75 shadow-sm backdrop-blur-sm transition hover:bg-[#FFE047] hover:text-[#1F112E] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7042A1]"
+      >
+        {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+      </button>
       {/* Subtle decorative golden halftone silhouettes matching reference stage */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden opacity-25 select-none">
         <span className="absolute top-[14%] left-[4%] flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#B9921F] bg-[#E8C138]/40 font-display font-black text-xl text-[#9C7610] -rotate-12">؟</span>
