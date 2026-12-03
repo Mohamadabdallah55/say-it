@@ -1,4 +1,4 @@
-import type { PointValue, QuizQuestion, QuestionDifficultyAudit } from './types';
+import type { Difficulty, PointValue, QuizQuestion, QuestionDifficultyAudit } from './types';
 
 export const QUESTION_DIFFICULTY_ENGINE_VERSION = '1.0.0';
 
@@ -251,11 +251,12 @@ export function applyQuestionDifficultyEngine(
       previousAudit.fingerprint === currentFingerprint) return question;
 
     const audit = assessQuestionDifficulty(question, { ...options, duplicatePrompt });
-    const updated = audit.applied
+    const updatedDifficulty: Difficulty = audit.suggestedPoints === 200 ? 'easy' : audit.suggestedPoints === 400 ? 'medium' : 'hard';
+    const updated: QuizQuestion = audit.applied
       ? {
           ...question,
           points: audit.suggestedPoints as PointValue,
-          difficulty: audit.suggestedPoints === 200 ? 'easy' : audit.suggestedPoints === 400 ? 'medium' : 'hard',
+          difficulty: updatedDifficulty,
         }
       : question;
 
