@@ -4,6 +4,7 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AccountProvider } from './context/AccountContext';
 import './index.css';
+import './night.css';
 import { installApiSessionFetch } from './utils/clientSession';
 
 installApiSessionFetch();

@@ -1,10 +1,8 @@
+import { GameWheel } from './GameWheel';
 import { PlatformGameMascot } from './PlatformGameMascot';
-import { useMemo, useState } from 'react';
-import { useAccount } from '../context/AccountContext';
-import { getUploadedCategoryArt, getCategoryCardArt } from '../utils/gameAssets';
-import { BookOpen, DoorOpen, FileText, FolderArchive, Play, X, Zap, Timer, Bell, Brain, ArrowLeft, Users, MessageCircle, Eye } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, DoorOpen, FileText, FolderArchive, Play, X, Zap, Timer, ArrowLeft } from 'lucide-react';
 import { soundFX } from '../utils/sound';
-import { GameLogo } from './GameLogo';
 import { ChallengeArena, type ChallengeArenaProps } from './ChallengeArena';
 import { TopNavHeader } from './TopNavHeader';
 
@@ -31,31 +29,8 @@ function getHoroufUrl(): string | null {
   try {const url=new URL(import.meta.env.VITE_HOROUF_URL||'https://horouf-1.onrender.com/');return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;} catch{return null;}
 }
 const HOROUF_URL=getHoroufUrl();
-const previewCategoryIds = ['cat_world_football', 'cat_general', 'cat_history', 'cat_science_quiz', 'cat_science'];
 
 export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLibrary, onOpenSavedMatches, soundEnabled, onToggleSound }: TitleScreenProps) {
-  const { allCategoriesForLobby } = useAccount();
-  const preview = useMemo(() => {
-    const available = new Map(allCategoriesForLobby.filter(category => category.isActive !== false).map(category => [category.id, category]));
-    for (const deck of challenge.decks) {
-      if (!challenge.recoveredMetaById[deck.id] || (deck.boardMode && deck.boardMode !== 'categories')) continue;
-      for (const category of deck.categories) {
-        if (category.isActive === false || available.has(category.id)) continue;
-        if (deck.questions.some(question => question.categoryId === category.id && question.status === 'approved')) available.set(category.id, category);
-      }
-    }
-    const preferred = previewCategoryIds.flatMap(id => {
-      const category = available.get(id);
-      return category ? [category] : [];
-    });
-    const selected = [...new Map([...preferred, ...available.values()].map(category => [category.id, category])).values()].slice(0, 4);
-    return selected.map(category => ({
-      id: category.id,
-      name: category.name,
-      color: category.accentColor,
-      image: getUploadedCategoryArt(category.id) || category.coverImageUrl || getCategoryCardArt(category.id, category.iconKey),
-    }));
-  }, [allCategoriesForLobby, challenge.decks, challenge.recoveredMetaById]);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showThirtyRules, setShowThirtyRules] = useState(false);
   const [showKhalfRules, setShowKhalfRules] = useState(false);
@@ -102,94 +77,63 @@ export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLi
         onHome={() => window.scrollTo({top:0,behavior:'auto'})} onStartQuick={onStartQuick}
         onOpenPdfStudio={onOpenPdfStudio} onOpenLibrary={onOpenLibrary} onOpenSavedMatches={onOpenSavedMatches} />
       <main className="platform-wrap">
-        <div className="platform-heading"><div><h1>ساحة الألعاب</h1><p>اختار لعبتك، جمّع فريقك، وابدأ التحدي.</p></div><a className="platform-challenge-jump" href="#challenge-arena" onClick={()=>soundFX.playNavigate()}><Zap size={16}/> ساحة التحدي</a></div>
-        <section className="platform-grid" aria-label="الألعاب المتاحة">
-          <article className="platform-feature">
-            <div className="platform-feature-copy">
-              <GameLogo size="md" variant="badge" className="platform-yh-logo" />
-              <p>فرق، وفئات، ومنافسة على شاشة واحدة.</p>
-              <div className="platform-actions">
-                <button type="button" className="platform-btn platform-btn-purple" onClick={() => click(onStartQuick)}><Play size={17} fill="currentColor"/> ابدأ اللعب</button>
-                <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowHowToPlay(true))}>كيف تلعب؟</button>
-              </div>
-            </div>
-            <div className="platform-board" aria-hidden="true">
-              {preview.map((category) => <div className="platform-board-col" key={category.id}>
-                <div className="platform-board-category" style={{backgroundColor:category.color}}><img src={category.image} alt="" width={128} height={128} decoding="async"/><span>{category.name}</span></div>
-                {[200,400,600].map(points => <div className="platform-board-points" key={points}>{points}<small>{points===200?'سهل':points===400?'متوسط':'صعب'}</small></div>)}
-              </div>)}
-            </div>
-          </article>
+        <div className="platform-heading"><div><h1>شو نلعب الليلة؟</h1><p>اختار لعبتك، جمّع فريقك، وابدأ التحدي.</p></div><a className="platform-challenge-jump" href="#challenge-arena" onClick={()=>soundFX.playNavigate()}><Zap size={16}/> ساحة التحدي</a></div>
+        <GameWheel games={[
+          {
+            name: 'يمكن هاي', color: '#ffce46', description: 'فرق، وفئات، ومنافسة على شاشة واحدة.',
+            art: (<div className="wheel-quiz" aria-hidden="true">
+              {[200,400,600].map(points => <div key={points}><b/><span>200</span><span>400</span><span>600</span><b/></div>)}
+            </div>),
+            actions: (<><button type="button" className="platform-btn platform-btn-purple" onClick={() => click(onStartQuick)}><Play size={17} fill="currentColor"/> ابدأ اللعب</button>
+                <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowHowToPlay(true))}>كيف تلعب؟</button></>),
+          },
+          {
+            name: 'تحدي 30 ثانية', color: '#b395fe', description: 'يا بتبدع… يا بتتلبّك!',
+            art: (<img className="platform-clock" src="/brand/games/30s-stopwatch.svg" alt="" width={520} height={500} decoding="async"/>),
+            actions: (<><a href={THIRTY_URL} className="platform-btn platform-btn-yellow" onClick={() => soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>
+                <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowThirtyRules(true))}>كيف تلعب؟</button></>),
+          },
+          {
+            name: 'خلف خلاف', color: '#73dbb4', description: 'الكل عارف السالفة… إلا واحد!',
+            art: (<img className="platform-suspect" src="/brand/games/khalf-mascot.svg" alt="" width={280} height={260} decoding="async" loading="lazy"/>),
+            actions: (<><a href={KHALF_URL} className="platform-btn platform-btn-yellow" onClick={() => soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>
+                <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowKhalfRules(true))}>كيف تلعب؟</button></>),
+          },
+          {
+            name: 'كود نيمز', color: '#fa827d', description: 'كلمة وحدة… وراها سر!',
+            art: (<img src="/brand/games/codenames-logo.svg" alt="" width={500} height={112} loading="lazy" decoding="async"/>),
+            actions: (<>{CODENAMES_URL ? <a href={CODENAMES_URL} className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a> : <button type="button" className="platform-btn platform-btn-yellow" disabled>بانتظار رابط النشر</button>}
+                <button type="button" className="platform-btn platform-btn-cream" onClick={()=>click(()=>setShowCodeRules(true))}>كيف تلعب؟</button></>),
+          },
+          {
+            name: 'حروف النخبة', color: '#78d9ff', description: 'حرف بيفرق… ومسار بيفوز!',
+            art: (<svg viewBox="0 0 220 155" width="220" height="155">
+              {['ح','ر','و','ف','ن','خ','ب','ة','س','م','ع','ك','ل','ق','ت'].map((letter,i)=>{
+                const x=22+(i%5)*39+(Math.floor(i/5)%2)*19.5,y=29+Math.floor(i/5)*45;
+                const fill=i%5===1?'#62d18a':i===8||i===9?'#ff9749':'#fff1d5';
+                return <g key={i} transform={`translate(${x} ${y})`}><path d="M0 -23L20 -11.5L20 11.5L0 23L-20 11.5L-20 -11.5Z" fill={fill} stroke="#321d48" strokeWidth="3"/><text y="7" textAnchor="middle" fontWeight="900" fontSize="21" fill="#291638">{letter}</text></g>;
+              })}
+            </svg>),
+            actions: (<>{HOROUF_URL?<a href={HOROUF_URL} className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>:<button type="button" className="platform-btn platform-btn-yellow" disabled>بانتظار رابط النشر</button>}<button type="button" className="platform-btn platform-btn-cream" onClick={()=>click(()=>setShowHoroufRules(true))}>كيف تلعب؟</button></>),
+          },
+          {
+            name: 'خط مشبوه', color: '#f79ccc', description: 'خطّك بفضحك!',
+            art: (<PlatformGameMascot game="drawing"/>),
+            actions: (<><a href="/?drawing=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?drawing=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></>),
+          },
+          {
+            name: 'هات كلمة', color: '#88abff', description: 'حرف واحد… والكل مستعجل!',
+            art: (<PlatformGameMascot game="words"/>),
+            actions: (<><a href="/?words=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?words=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></>),
+          }
+        ]} />
+        <section className="wheel-tools">
           <aside className="platform-join">
             <div className="platform-join-icon"><DoorOpen size={30}/></div>
             <h2>لديك رمز غرفة؟</h2><p>انضم لشاشة عرض «يمكن هاي» برمز الغرفة.</p>
             <button type="button" className="platform-btn platform-btn-yellow" onClick={() => click(() => {setJoinError('');setShowJoin(true);})}>انضم للغرفة</button>
             <button type="button" className="platform-text-link" onClick={() => click(onOpenSavedMatches)}>مبارياتك المحفوظة <ArrowLeft size={14}/></button>
           </aside>
-          <article className="platform-thirty">
-            <div className="platform-thirty-copy">
-              <span className="platform-kicker">تحديات جماعية</span>
-              <h2>تحدّي الـ <b dir="ltr">30</b> ثانية</h2>
-              <p>يا بتبدع… يا بتتلبّك!</p>
-              <div className="platform-rounds"><span><Zap size={14}/> الرشّاش</span><span><Bell size={14}/> الجرس</span><span><Brain size={14}/> الذاكرة</span></div>
-              <div className="platform-actions">
-                <a href={THIRTY_URL} className="platform-btn platform-btn-yellow" onClick={() => soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>
-                <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowThirtyRules(true))}>كيف تلعب؟</button>
-              </div>
-            </div>
-            <img className="platform-clock" src="/brand/games/30s-stopwatch.svg" alt="" width={520} height={500} decoding="async"/>
-          </article>
-          <article className="platform-khalf">
-            <div className="platform-thirty-copy">
-              <span className="platform-kicker">لعبة قعدة · 3–12 لاعب</span>
-              <h2>خلف خلاف!</h2>
-              <p>الكل عارف السالفة… إلا واحد!</p>
-              <div className="platform-rounds"><span><Users size={14}/> جماعية</span><span><MessageCircle size={14}/> أسئلة ونقاش</span><span><Eye size={14}/> كشف المختلف</span></div>
-              <div className="platform-actions">
-                <a href={KHALF_URL} className="platform-btn platform-btn-yellow" onClick={() => soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>
-                <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowKhalfRules(true))}>كيف تلعب؟</button>
-              </div>
-            </div>
-            <img className="platform-suspect" src="/brand/games/khalf-mascot.svg" alt="" width={280} height={260} decoding="async" loading="lazy"/>
-          </article>
-          <article className="platform-codenames">
-            <div className="platform-code-art" aria-hidden="true">
-              <img src="/brand/games/codenames-logo.svg" alt="" width={500} height={112} loading="lazy" decoding="async"/>
-              <div className="platform-code-tiles">{['مفتاح','قمر','بحر','قلم','جبل','سر'].map((word,i)=><span key={word} data-color={['red','cream','blue','cream','black','blue'][i]}>{word}</span>)}</div>
-            </div>
-            <div className="platform-thirty-copy">
-              <span className="platform-kicker">كلمات وتلميحات · 6 أطوار</span>
-              <h2>كود نيمز</h2><p>كلمة وحدة… وراها سر!</p>
-              <div className="platform-rounds"><span><Brain size={14}/> تلميحات</span><span><Users size={14}/> فرق</span><span><Eye size={14}/> كشف البطاقات</span></div>
-              <div className="platform-actions">
-                {CODENAMES_URL ? <a href={CODENAMES_URL} className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a> : <button type="button" className="platform-btn platform-btn-yellow" disabled>بانتظار رابط النشر</button>}
-                <button type="button" className="platform-btn platform-btn-cream" onClick={()=>click(()=>setShowCodeRules(true))}>كيف تلعب؟</button>
-              </div>
-            </div>
-          </article>
-          <article className="platform-horouf">
-            <div className="platform-horouf-art" aria-hidden="true"><svg viewBox="0 0 220 155" width="220" height="155">
-              {['ح','ر','و','ف','ن','خ','ب','ة','س','م','ع','ك','ل','ق','ت'].map((letter,i)=>{
-                const x=22+(i%5)*39+(Math.floor(i/5)%2)*19.5,y=29+Math.floor(i/5)*45;
-                const fill=i%5===1?'#62d18a':i===8||i===9?'#ff9749':'#fff1d5';
-                return <g key={i} transform={`translate(${x} ${y})`}><path d="M0 -23L20 -11.5L20 11.5L0 23L-20 11.5L-20 -11.5Z" fill={fill} stroke="#321d48" strokeWidth="3"/><text y="7" textAnchor="middle" fontWeight="900" fontSize="21" fill="#291638">{letter}</text></g>;
-              })}
-            </svg></div>
-            <div className="platform-thirty-copy"><span className="platform-kicker">حروف · سرعة · ذكاء</span><h2>حروف النخبة</h2><p>حرف بيفرق… ومسار بيفوز!</p><div className="platform-rounds"><span><Users size={14}/> فريقان</span><span><Brain size={14}/> 25 خلية</span><span><Bell size={14}/> 3 أوضاع</span></div>
-            <div className="platform-actions">{HOROUF_URL?<a href={HOROUF_URL} className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>:<button type="button" className="platform-btn platform-btn-yellow" disabled>بانتظار رابط النشر</button>}<button type="button" className="platform-btn platform-btn-cream" onClick={()=>click(()=>setShowHoroufRules(true))}>كيف تلعب؟</button></div></div>
-          </article>
-          <article className="platform-drawing">
-            <div className="platform-thirty-copy"><span className="platform-kicker">رسم · تخمين · 3–10 لاعبين</span>
-              <h2>خط مشبوه</h2><p>خطّك بفضحك!</p>
-              <div className="platform-rounds"><span><Users size={14}/> جهاز واحد أو عدة أجهزة</span><span><Eye size={14}/> تصويت سري</span></div>
-              <div className="platform-actions"><a href="/?drawing=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?drawing=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></div>
-            </div>
-            <PlatformGameMascot game="drawing"/>
-          </article>
-          <article className="platform-words">
-            <div className="platform-thirty-copy"><span className="platform-kicker">حروف · سرعة · 2–12 لاعبين</span><h2>هات كلمة</h2><p>حرف واحد… والكل مستعجل!</p><div className="platform-rounds"><span><Users size={14}/> غرف خاصة</span><span><Zap size={14}/> خلصت!</span></div><div className="platform-actions"><a href="/?words=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?words=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></div></div>
-            <PlatformGameMascot game="words"/>
-          </article>
           <section className="platform-tools" aria-label="أدوات يمكن هاي">
             <h2>أدوات يمكن هاي</h2>
             <button type="button" disabled={warmingGames} onClick={() => click(() => { void prepareGames(); })}><Zap size={21}/><span>{warmingGames ? 'جاري تجهيز الألعاب…' : 'جهّز الألعاب للجلسة'}</span><ArrowLeft size={16}/></button>

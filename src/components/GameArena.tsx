@@ -1,7 +1,13 @@
+import { FocusClip } from './arena/FocusClip';
+import { NostalgiaShortClip } from './arena/NostalgiaShortClip';
+import { ReversedWordPlayer } from './arena/ReversedWordPlayer';
+import { ReligiousEvidence, RELIGIOUS_EVIDENCE_CATEGORIES } from './arena/ReligiousEvidence';
+import { isAyahText, renderMixedAyah, renderGeometryText } from './arena/questionText';
+import { FullscreenButton } from './arena/FullscreenButton';
 import { LoadingScreen } from './LoadingScreen';
 import { ClasicoVideoPlayer } from './ClasicoVideoPlayer';
 import { subscribeRoom } from '../utils/roomConnection';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { SCORE_INTRO_MS, SCORE_CARD_MS, scoreDuration } from '../game/scorePresentation';
 import { useReducedMotion } from 'motion/react';
 import { nextArenaClockDelay } from '../game/arenaClock';
@@ -16,8 +22,6 @@ import {
   HelpCircle,
   Home,
   Minus,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   Plus,
@@ -62,101 +66,6 @@ import { GameAssistantBot } from './GameAssistantBot';
 import { useAccount } from '../context/AccountContext';
 
 const EMPTY_WORD_LETTERS: string[] = [];
-const RELIGIOUS_EVIDENCE_CATEGORIES = new Set(['cat_islamic','cat_prophet_stories','cat_prophetic_biography','cat_who_sahabi','cat_rashidun','cat_hadith','cat_islamic_ordering','cat_islamic_letters','cat_juz_amma','cat_juz_tabarak','cat_rub_yasin','cat_quran_verse_meanings','cat_quran_media','cat_quran_reciter']);
-
-const ReligiousEvidence = memo(function ReligiousEvidence({ reference, snippet }: { reference?: string; snippet?: string }) {
-  const parts = (reference || '').split(/\s*[·\n]\s*/).filter(Boolean);
-  const urls = [...new Set(parts.flatMap(part => part.match(/https?:\/\/[^\s]+/g) ?? []))].filter(url => /^https:\/\/(?:quran\.com|sunnah\.com)\//.test(url));
-  const labels = parts.filter(part => !/^https?:\/\//.test(part));
-  if (!snippet && !reference) return null;
-  const blocks = (snippet || '').split(/\n\s*\n/).filter(Boolean);
-  const quranOnly = urls.length > 0 && urls.every(url => url.startsWith('https://quran.com/'));
-  const renderText = (block: string, i: number) => {
-    const isQuran = quranOnly || (blocks.length === urls.length && urls[i]?.startsWith('https://quran.com/')) || /﴿[^﴾]+﴾/.test(block);
-    return <p key={i} className={isQuran ? 'ayah !text-lg md:!text-xl !leading-relaxed whitespace-pre-wrap' : 'text-sm leading-relaxed whitespace-pre-wrap'}>{block}</p>;
-  };
-  const compact = Boolean(quranOnly && snippet && snippet.length <= 120 && blocks.length <= 1);
-  return (
-    <section dir="rtl" data-testid="religious-evidence" className="mt-2 rounded-lg border border-white/25 bg-black/15 px-3 py-2 text-right text-white">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs md:text-sm">
-        <span className="font-display font-black">الدليل:</span>
-        {labels.length > 0 && <span className="font-bold text-white/90">{labels.join(' · ')}</span>}
-        {urls.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="underline font-bold">المصدر {urls.length > 1 ? i + 1 : ''}</a>)}
-      </div>
-      {compact ? <div className="mt-1">{blocks.map(renderText)}</div> : snippet && (
-        <details className="mt-1">
-          <summary className="cursor-pointer font-bold text-xs">عرض نص الدليل</summary>
-          <div className="mt-2 space-y-2">{blocks.map(renderText)}</div>
-        </details>
-      )}
-    </section>
-  );
-});
-
-// Only reversed-word prompts are slowed and amplified; answer audio stays natural.
-function ReversedWordPlayer({ src }: { src: string }) {
-  const contextRef = useRef<AudioContext | null>(null);
-
-  useEffect(() => () => {
-    const context = contextRef.current;
-    contextRef.current = null;
-    if (context && context.state !== 'closed') void context.close().catch(() => {});
-  }, []);
-
-  const setSpeed = (audio: HTMLAudioElement) => {
-    audio.defaultPlaybackRate = 0.8;
-    audio.playbackRate = 0.8;
-  };
-
-  const play = (audio: HTMLAudioElement) => {
-    setSpeed(audio);
-    audio.volume = 1;
-    if (contextRef.current) {
-      void contextRef.current.resume().catch(() => {});
-      return;
-    }
-    // Same-origin assets support Web Audio without a CORS-related silent output.
-    if (typeof AudioContext === 'undefined' || new URL(audio.currentSrc || audio.src, window.location.href).origin !== window.location.origin) return;
-    try {
-      const context = new AudioContext();
-      contextRef.current = context;
-      void context.resume().then(() => {
-        if (contextRef.current !== context || context.state !== 'running') return;
-        const gain = context.createGain();
-        gain.gain.value = 1.7;
-        const limiter = context.createDynamicsCompressor();
-        limiter.threshold.value = -6;
-        limiter.knee.value = 6;
-        limiter.ratio.value = 16;
-        limiter.attack.value = 0.003;
-        limiter.release.value = 0.15;
-        const output = context.createGain();
-        output.gain.value = 0.9;
-        gain.connect(limiter);
-        limiter.connect(output);
-        output.connect(context.destination);
-        context.createMediaElementSource(audio).connect(gain);
-      }).catch(() => {
-        if (contextRef.current === context) contextRef.current = null;
-        if (context.state !== 'closed') void context.close().catch(() => {});
-      });
-    } catch {
-      // Native playback remains available on browsers without Web Audio.
-    }
-  };
-
-  return (
-    <audio
-      className="mx-auto mt-4 w-full max-w-md"
-      src={src}
-      controls
-      preload="metadata"
-      aria-label="الصوت المعكوس"
-      onLoadedMetadata={(event) => setSpeed(event.currentTarget)}
-      onPlay={(event) => play(event.currentTarget)}
-    />
-  );
-}
 
 interface GameArenaProps {
   roomCode: string;
@@ -177,227 +86,6 @@ interface ShareBundle {
 }
 
 type ArenaState = HostViewState | PublicProjectorState;
-
-/** Play the original audio when permitted, while respecting the shared game sound switch.
- * Browsers may deny audible autoplay; the clip then plays muted until the viewer enables sound.
- */
-// Prefer a smaller Wikimedia transcode of the same clip, never a different scene.
-function focusLightSource(src: string): string {
-  const match = src.match(/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/([a-f0-9]\/[a-f0-9]{2})\/([^/#?]+\.webm)(#t=.*)?$/i);
-  if (!match) return src;
-  const [, folder, name, fragment = ''] = match;
-  return 'https://upload.wikimedia.org/wikipedia/commons/transcoded/' + folder + '/' + name + '/' + name + '.480p.vp9.webm' + fragment;
-}
-
-const FocusClip = memo(function FocusClip({ src, duration, soundEnabled, preferAudio, onRemaining, onFinished }: { src: string; duration: number; soundEnabled: boolean; preferAudio: boolean; onRemaining: (seconds: number) => void; onFinished?: () => Promise<boolean> }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const callbacks = useRef({ onRemaining, onFinished });
-  callbacks.current = { onRemaining, onFinished };
-  const clipStart = Number(src.match(/#t=(\d+(?:\.\d+)?)/)?.[1] ?? 0);
-  const clipEnd = clipStart + duration;
-  const [source, setSource] = useState(() => focusLightSource(src));
-  const [silent, setSilent] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const [needsPlay, setNeedsPlay] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const progressed = useRef(false);
-  const finishing = useRef(false);
-  const finished = useRef(false);
-  const lastSecond = useRef(duration);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => { if (retryTimer.current !== undefined) clearTimeout(retryTimer.current); }, []);
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    let active = true;
-    setLoading(true);
-    setFailed(false);
-    setNeedsPlay(false);
-    video.muted = true;
-    video.defaultMuted = true;
-    setSilent(true);
-    const timer = setTimeout(() => {
-      if (active && !progressed.current && source !== src) setSource(src);
-    }, 7000);
-    video.play().catch(() => { if (active) setNeedsPlay(true); });
-    return () => { active = false; clearTimeout(timer); video.pause(); };
-  }, [source, src]);
-  useEffect(() => {
-    if ((!soundEnabled || !preferAudio) && videoRef.current) {
-      videoRef.current.muted = true;
-      setSilent(true);
-    }
-  }, [soundEnabled, preferAudio]);
-  const finish = () => {
-    if (finishing.current || finished.current || !callbacks.current.onFinished) return;
-    finishing.current = true;
-    void callbacks.current.onFinished().then(ok => {
-      finishing.current = false;
-      finished.current = ok;
-      if (!ok) retryTimer.current = setTimeout(finish, 700);
-    }).catch(() => {
-      finishing.current = false;
-      retryTimer.current = setTimeout(finish, 700);
-    });
-  };
-  const update = () => {
-    const video = videoRef.current;
-    if (!video || video.seeking || video.readyState < 2 || video.currentTime < clipStart - 0.05) return;
-    const remaining = Math.max(0, Math.ceil(clipEnd - video.currentTime));
-    if (video.currentTime > clipStart + 0.05) progressed.current = true;
-    if (!video.paused) { setLoading(false); setNeedsPlay(false); }
-    if (lastSecond.current !== remaining) {
-      lastSecond.current = remaining;
-      callbacks.current.onRemaining(remaining);
-    }
-    if (video.currentTime >= clipEnd - 0.08) {
-      video.pause();
-      setLoading(false);
-      callbacks.current.onRemaining(0);
-      finish();
-    }
-  };
-  const failure = () => {
-    if (!progressed.current && source !== src) { setSource(src); return; }
-    setFailed(true); setLoading(false); setNeedsPlay(true);
-  };
-  const play = () => {
-    const video = videoRef.current;
-    if (!video || finished.current || finishing.current) return;
-    if (failed) {
-      progressed.current = false;
-      lastSecond.current = duration;
-      callbacks.current.onRemaining(duration);
-      setFailed(false); setLoading(true); video.load();
-    }
-    video.muted = !(soundEnabled && preferAudio);
-    setSilent(video.muted);
-    video.play().then(() => setNeedsPlay(false)).catch(() => {
-      video.muted = true;
-      setSilent(true);
-      video.play().catch(() => setNeedsPlay(true));
-    });
-  };
-  return (
-    <div className="relative min-h-[180px] min-w-[min(70vw,480px)]">
-      <video key={source} ref={videoRef} data-testid="visual-memory-video" src={source}
-        muted={silent} autoPlay playsInline disablePictureInPicture disableRemotePlayback preload="auto"
-        onPlaying={update} onTimeUpdate={update} onPause={update}
-        onEnded={() => { const video = videoRef.current; if (video && video.currentTime >= clipEnd - 0.35) { callbacks.current.onRemaining(0); finish(); } else failure(); }}
-        onWaiting={() => setLoading(true)}
-        onError={failure}
-        className="block w-full max-w-[1400px] max-h-[66vh] h-auto object-contain select-none" />
-      {loading && !failed && <div className="absolute inset-0 grid place-items-center text-white text-sm font-bold pointer-events-none">جارٍ تحميل المقطع…</div>}
-      {failed && <div className="absolute inset-0 grid place-items-center text-white text-sm font-bold pointer-events-none">تعذر تحميل المقطع — حاول مرة أخرى</div>}
-      {(needsPlay || (silent && soundEnabled && preferAudio)) && (
-        <button type="button" onClick={play}
-          className="absolute bottom-3 right-3 rounded-xl bg-white px-3 py-2 text-sm font-black text-[#1F112E] shadow">
-          {failed ? 'إعادة المحاولة' : needsPlay ? 'تشغيل المقطع' : 'تشغيل صوت المقطع'}
-        </button>
-      )}
-    </div>
-  );
-});
-
-
-/** Short preview only: never show the source video's full duration or seek controls. */
-function NostalgiaShortClip({ src, soundEnabled, onFailure }: { src: string; soundEnabled: boolean; onFailure: () => void }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const failure = useRef(onFailure);
-  failure.current = onFailure;
-  const [playing, setPlaying] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const durationLimit = 8;
-  const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearWatchdog = () => { if (watchdog.current !== null) { clearTimeout(watchdog.current); watchdog.current = null; } };
-  const armWatchdog = () => { clearWatchdog(); watchdog.current = setTimeout(() => failure.current(), 6500); };
-  useEffect(() => {
-    const video = ref.current;
-    if (!video) return;
-    let active = true;
-    armWatchdog();
-    video.muted = !soundEnabled;
-    video.play().catch(() => {
-      if (!active) return;
-      video.muted = true;
-      video.play().catch(() => { if (active) setPlaying(false); });
-    });
-    return () => { active = false; clearWatchdog(); video.pause(); };
-  }, [src]);
-  const restart = () => {
-    const video = ref.current;
-    if (!video) return;
-    video.currentTime = 0;
-    video.muted = !soundEnabled;
-    setElapsed(0);
-    armWatchdog();
-    video.play().catch(() => { video.muted = true; video.play().catch(() => setPlaying(false)); });
-  };
-  return (
-    <div className="mx-auto mt-4 w-full max-w-3xl">
-      <div className="relative overflow-hidden rounded-2xl border-[2.5px] border-[#1F112E] bg-black">
-        <video ref={ref} src={src} playsInline preload="auto" disablePictureInPicture disableRemotePlayback
-          aria-label="مقطع قصير للتخمين"
-          className="mx-auto block max-h-[48vh] w-full object-contain"
-          onLoadedData={() => { setLoaded(true); clearWatchdog(); }}
-          onPlaying={() => { setPlaying(true); clearWatchdog(); }}
-          onWaiting={armWatchdog}
-          onPause={() => { setPlaying(false); clearWatchdog(); }}
-          onEnded={() => { setPlaying(false); clearWatchdog(); }}
-          onError={() => { clearWatchdog(); failure.current(); }}
-          onTimeUpdate={event => {
-            const video = event.currentTarget;
-            setElapsed(Math.min(durationLimit, video.currentTime));
-            if (video.currentTime >= durationLimit) video.pause();
-          }}
-        />
-        {!loaded && <div className="absolute inset-0 flex items-center justify-center bg-[#F2ECE0] font-bold text-[#1F112E]">جاري تحميل المقطع…</div>}
-      </div>
-      <div className="mt-2 flex items-center justify-center gap-3">
-        <button type="button" onClick={restart} className="rounded-xl border-2 border-[#1F112E] bg-white px-4 py-2 font-bold">{playing ? 'إعادة من البداية' : 'تشغيل / إعادة المقطع'}</button>
-        <span className="text-xs font-bold tabular-nums">{Math.floor(elapsed)} / {durationLimit} ثوانٍ كحد أقصى</span>
-      </div>
-    </div>
-  );
-}
-
-
-const QURAN_CATEGORY_IDS = new Set([
-  'cat_juz_amma',
-  'cat_juz_tabarak',
-  'cat_rub_yasin',
-  'cat_quran_media',
-  'cat_quran_verse_meanings',
-  'cat_quran_reciter',
-]);
-
-// Pure detection only — never alters or strips Quranic text/diacritics
-function isAyahText(text?: string, categoryId?: string): boolean {
-  if (!text) return false;
-  if (/[\u06D6-\u06ED]|﴿|﴾/.test(text)) return true;
-  if (categoryId && QURAN_CATEGORY_IDS.has(categoryId)) {
-    return /قوله تعالى|قال تعالى|آية|سورة|[\u064E-\u0652].{4,}/.test(text);
-  }
-  return false;
-}
-
-// Preserve the exact Arabic text, but keep the question instruction in the game font.
-function renderMixedAyah(text: string) {
-  return text.split(/(﴿[^﴾]+﴾)/g).map((part, index) =>
-    part.startsWith('﴿') ? <span key={index} className="ayah inline-block max-w-full align-middle" dir="rtl">{part}</span> : part
-  );
-}
-
-function renderGeometryText(text: string) {
-  return text.split(/([A-Za-z0-9πΔ√∛²³₀-₉½⅓°∠()[\]|+=×÷/−⇒→:.,، -]+)/g).map((part, index) => {
-    if (index % 2 === 0 || !/[A-Za-z0-9πΔ½⅓]/.test(part)) return part;
-    const [, before, expression, after] = part.match(/^([ .،,:]*)(.*?)([ .،,:]*)$/) ?? [];
-    return expression ? (
-      <span key={index}>{before}<bdi dir="ltr">{expression}</bdi>{after}</span>
-    ) : part;
-  });
-}
 
 function getRoundCue(phase: ArenaState['phase'], correcting?: boolean, memoryStage?: 'MEMORIZE' | 'QUESTION') {
   if (memoryStage === 'MEMORIZE' && phase !== 'REVEAL' && phase !== 'AWARD' && phase !== 'FINAL') {
@@ -424,7 +112,6 @@ export function GameArena({
   onNewGame,
 }: GameArenaProps) {
   const [state, setState] = useState<ArenaState | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const commandPending = useRef(false);
@@ -446,20 +133,6 @@ export function GameArena({
   const [failedNostalgiaVideoRound, setFailedNostalgiaVideoRound] = useState<string | null>(null);
   const [actingQr, setActingQr] = useState<{ actingPath: string; actingUrl: string; qrDataUrl: string } | null>(null);
   const prefersReducedMotion = useReducedMotion();
-  useEffect(() => {
-    type WebkitFullscreenDocument = Document & { webkitFullscreenElement?: Element | null };
-    const syncFullscreen = () => {
-      const fullscreenDocument = document as WebkitFullscreenDocument;
-      setIsFullscreen(Boolean(document.fullscreenElement || fullscreenDocument.webkitFullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    document.addEventListener('webkitfullscreenchange', syncFullscreen);
-    syncFullscreen();
-    return () => {
-      document.removeEventListener('fullscreenchange', syncFullscreen);
-      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
-    };
-  }, []);
   const [smallScreen, setSmallScreen] = useState(() => window.matchMedia('(max-width: 767px)').matches);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
@@ -906,30 +579,6 @@ export function GameArena({
     await sendCommand('AWARD_ROUND', { winningTeamIds: teamIds });
   };
 
-  const toggleFullscreen = async () => {
-    type WebkitFullscreenDocument = Document & {
-      webkitFullscreenElement?: Element | null;
-      webkitExitFullscreen?: () => Promise<void> | void;
-    };
-    type WebkitFullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
-    const fullscreenDocument = document as WebkitFullscreenDocument;
-    const fullscreenRoot = document.documentElement as WebkitFullscreenElement;
-    try {
-      if (document.fullscreenElement || fullscreenDocument.webkitFullscreenElement) {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else await fullscreenDocument.webkitExitFullscreen?.();
-      } else if (fullscreenRoot.requestFullscreen) {
-        await fullscreenRoot.requestFullscreen();
-      } else if (fullscreenRoot.webkitRequestFullscreen) {
-        await fullscreenRoot.webkitRequestFullscreen();
-      } else {
-        setCommandError('ملء الشاشة غير مدعوم في هذا المتصفح.');
-      }
-    } catch {
-      setCommandError('تعذر تفعيل ملء الشاشة. جرّب من قائمة المتصفح.');
-    }
-  };
-
   // Build the category index once per board snapshot, not on every UI clock tick.
   const boardTilesByCategory = useMemo(() => {
     const groups = new Map<string, NonNullable<ArenaState['boardTiles']>>();
@@ -1045,21 +694,15 @@ export function GameArena({
 
   return (
     <div
+      data-match={state.phase !== 'FINAL'} data-teams={state.teams.length}
+      data-scoring={showScoreMoment}
+      style={{ '--east': state.teams[0]?.color, '--west': state.teams[1]?.color } as CSSProperties}
       data-role={role} data-phase={state.phase} data-question-scene={Boolean(roundMeta && ['QUESTION_READY','PLAYING','TIME_UP','REVEAL'].includes(state.phase))}
       className={`arena-stage min-h-screen w-full p-3 md:p-5 ${
         !animateRound ? 'reduced-motion' : ''
       }`}
     >
-      <button
-        type="button"
-        onClick={() => { void toggleFullscreen(); }}
-        title={isFullscreen ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'}
-        aria-label={isFullscreen ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'}
-        aria-pressed={isFullscreen}
-        className="fixed left-3 top-3 z-[80] flex h-9 w-9 items-center justify-center rounded-xl border border-[#1F112E]/25 bg-[#FFF9E9]/85 text-[#1F112E]/75 shadow-sm backdrop-blur-sm transition hover:bg-[#FFE047] hover:text-[#1F112E] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7042A1]"
-      >
-        {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-      </button>
+      <FullscreenButton onError={setCommandError} />
       {/* Subtle decorative golden halftone silhouettes matching reference stage */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden opacity-25 select-none">
         <span className="absolute top-[14%] left-[4%] flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#B9921F] bg-[#E8C138]/40 font-display font-black text-xl text-[#9C7610] -rotate-12">؟</span>
@@ -1074,7 +717,7 @@ export function GameArena({
           {showScoreMoment && (
             <div className="yh-score-show" key={scorePlaybackAt} role="status" aria-label={scoreScenes.map(({team,change})=>team.name+' '+(change>0?'+':'')+change+' نقطة').join('، ')} style={{'--score-duration':scoreDuration(scoreScenes.length)+'ms'} as CSSProperties}>
               <div className="yh-score-veil" aria-hidden="true"/>
-              {scoreScenes.map(({team,change},index)=><div className="yh-score-card" key={team.id} data-result={change<0?'loss':'gain'} style={{'--team-color':team.color,animationDelay:(SCORE_INTRO_MS+index*SCORE_CARD_MS)+'ms'} as CSSProperties} aria-hidden="true">
+              {scoreScenes.map(({team,change},index)=><div className="yh-score-card" key={team.id} data-side={state.teams.indexOf(team) % 2 === 0 ? "east" : "west"} data-result={change<0?'loss':'gain'} style={{'--team-color':team.color,animationDelay:(SCORE_INTRO_MS+index*SCORE_CARD_MS)+'ms'} as CSSProperties} aria-hidden="true">
                 <span className="yh-score-stars"><i/><i/><i/></span>
                 <h2><i/>{team.name}</h2>
                 <div className="yh-score-amount"><b dir="ltr">{change>0?'+':''}{change}</b><span>نقطة</span></div>
@@ -1117,7 +760,7 @@ export function GameArena({
           )}
 
           {/* PHASE: BOARD */}
-          {state.phase === 'BOARD' && (
+          {state.phase === 'BOARD' && !showScoreMoment && (
             <section className="board-stage" aria-labelledby="board-title">
               <div className="board-heading">
                 <div className="board-heading-title">
@@ -1143,7 +786,7 @@ export function GameArena({
                 <div className="turn-ticket" key={currentTeam?.id}><Flag size={18} /> دور {currentTeam?.name}</div>
               </div>
 
-                <div className="category-grid" data-count={state.categories.length}>
+                <div className="category-grid" style={{'--columns':state.categories.length} as CSSProperties} data-count={state.categories.length}>
                 {state.categories.map((cat, index) => {
                   const categoryTiles = boardTilesByCategory.get(cat.id) ?? [];
                   const catTiles = categoryTiles.filter(tile => isTeamBundlesBoard || !tile.ownerTeamId || tile.ownerTeamId === currentTeam.id)
@@ -1155,6 +798,7 @@ export function GameArena({
                   return (
                     <div
                       key={cat.id}
+                      style={{'--column':index} as CSSProperties}
                       className={`category-card game-card-frame rounded-2xl overflow-hidden flex flex-col justify-between transition`}
                     >
                       <CategoryArtwork key={cat.coverImageUrl || cat.id} categoryId={cat.id} coverImageUrl={cat.coverImageUrl} iconKey={cat.iconKey} accentColor={cat.accentColor} topic={cat.name} coverage={cat.topicCoverage} />
@@ -1162,7 +806,7 @@ export function GameArena({
 
                       <div className="category-caption">
                         <div className="text-center">
-                          <h2 className="font-display font-black text-xl text-[#291B40]">{title}</h2>
+                          <h2 title={title} className="font-display font-black text-xl text-[#291B40]">{title}</h2>
                           {cat.description && (
                             <p className="text-xs font-medium text-[#291B40]/65 mt-0.5 line-clamp-1">
                               {cat.description}
@@ -1175,6 +819,10 @@ export function GameArena({
                             const winnerTeam = tile.wonByTeamId
                               ? state.teams.find((t) => t.id === tile.wonByTeamId)
                               : null;
+                            const playedBy = isClassicBoard
+                              ? state.teams.filter(team => categoryTiles.some(entry =>
+                                  entry.points === tile.points && entry.used && entry.ownerTeamId === team.id))
+                              : [];
                             const tierLabel =
                               tile.difficulty === 'easy' ? 'سهل' : tile.difficulty === 'medium' ? 'متوسط' : 'صعب';
                             return (
@@ -1183,6 +831,7 @@ export function GameArena({
                                   type="button"
                                   disabled={!isHost || tile.used || Boolean(tile.ownerTeamId && tile.ownerTeamId !== currentTeam.id)}
                                   data-used={tile.used}
+                                  title={playedBy.length ? 'لعبها ' + playedBy.map(team => team.name).join('، ') : undefined}
                                   aria-label={title + ' · ' + tile.points + ' نقطة' + (tile.used ? ' · مستهلك' : '')}
                                   onClick={() => {
                                     soundFX.playSelect();
@@ -1204,6 +853,9 @@ export function GameArena({
                                   <span className="text-[11px] font-bold opacity-90 mt-0.5">
                                     {winnerTeam ? winnerTeam.name : tile.skipped ? 'مُتخطّى' : tierLabel}
                                   </span>
+                                  {playedBy.length > 0 && <span className="played-dots" aria-hidden="true">
+                                    {playedBy.map(team => <i key={team.id} style={{ background:team.color }} />)}
+                                  </span>}
                                 </button>
 
                                 {isHost && tile.used && (
@@ -1250,7 +902,7 @@ export function GameArena({
           )}
 
           {state.phase === 'LIFELINE_PICK' && (
-            <SpecialCards
+            <SpecialCards key={roundMeta?.roundId}
               team={cardTeam.name}
               categoryName={
                 roundMeta?.categoryName ??
@@ -1988,6 +1640,8 @@ export function GameArena({
                     </div>
                   )}
 
+                </div>
+
                   {isHost && state.phase !== 'REVEAL' && !isMemorizeStage && (
                     <div className="round-question-actions flex flex-col items-center gap-3 pt-1">
                       {/* In-Question Cards: شنّص (swap_question) & ألو (hint) */}
@@ -2080,9 +1734,7 @@ export function GameArena({
 
                     </div>
                   )}
-                </div>
 
-                {/* SEPARATE TURN ORDER BAR BELOW QUESTION CARD (matches Screenshots 2 & 4) */}
                 {state.phase !== 'REVEAL' && !roundMeta.orderPlay && (
                   <div className="round-turn-order rounded-2xl border-[2.5px] border-[#1F112E] bg-[#FAF7EE] px-5 py-3 shadow-[0_4px_0_#1F112E] flex flex-wrap items-center justify-center gap-2.5 font-display font-black text-sm md:text-base text-[#1F112E]">
                     <span className="text-[#1F112E]/75 font-bold">ترتيب الإجابة:</span>
@@ -2187,7 +1839,6 @@ export function GameArena({
                     ) : (
                       <div className="award-teams">
                         {answerTeams.map((team) => {
-                          const isTurn = team.id === currentTeam?.id;
                           return (
                             <button
                               key={team.id}
@@ -2203,11 +1854,9 @@ export function GameArena({
                                 />
                                 <span>{team.name}</span>
                               </span>
-                              {isTurn && (
-                                <span className="text-xs font-bold text-[#1F112E]/70">
-                                  (صاحب الدور)
-                                </span>
-                              )}
+                              <span dir="ltr" className="award-value">
+                                +{team.id === roundMeta.ownerTeamId ? roundMeta.effectivePoints : roundMeta.basePoints - 50 * (roundMeta.clarificationCount ?? 0)}
+                              </span>
                             </button>
                           );
                         })}
@@ -2353,7 +2002,7 @@ export function GameArena({
                   return (
                     <div
                       key={team.id}
-                      data-turn={isTurn}
+                      data-turn={isTurn} data-side={idx % 2 === 0 ? "east" : "west"}
                       data-round-change={recentAward?.changes[team.id]
                         ? (recentAward.changes[team.id] > 0 ? 'gain' : 'loss')
                         : undefined}
@@ -2362,16 +2011,14 @@ export function GameArena({
                           ? 'border-[2.5px] ring-2 ring-offset-2 ring-[#FAF7EE] shadow-[0_3px_0_rgba(31,17,46,0.16)]'
                           : 'border-2 border-[#1F112E]/35'
                       }`}
-                      style={
-                        isTurn
-                          ? { borderColor: team.color, boxShadow: `0 0 0 2px ${team.color}` }
-                          : undefined
-                      }
+                      style={{
+                        '--side': team.color,
+                        ...(isTurn && { borderColor: team.color, boxShadow: `0 0 0 2px ${team.color}` }),
+                      } as CSSProperties}
                     >
                       <div className="text-center font-display font-black text-sm md:text-base text-[#1F112E] truncate mb-1.5">
                         {team.name}
                       </div>
-
                       <div className="rail-score-controls flex items-center justify-center gap-3">
                         {isHost ? (
                           <button
@@ -2392,6 +2039,7 @@ export function GameArena({
                           <span className="w-7" />
                         )}
 
+                        {isTurn && <span className="turn-indicator">دورك الآن</span>}
                         <ScoreCounter score={team.score} reduced={state.settings.reducedMotion}/>
 
                         {isHost ? (
