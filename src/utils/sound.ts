@@ -148,10 +148,20 @@ class SoundManager {
 
   playSelect() {
     this.withLevel(0.43, () => {
-      this.hit(0.035, 3200, 1500, 0.025);
-      this.bell(659, 0.12, 0.075);
-      this.bell(880, 0.16, 0.075, 0.075);
+      this.tone(380, 795, 0.085, 'sine', 0.13);
+      this.tone(760, 510, 0.07, 'sine', 0.055, 0.025);
     });
+  }
+
+  playWheelTurn() {
+    this.sweep(.24, 4800, 380, .24);
+    this.sweep(.19, 1900, 260, .19, .055);
+    this.thud(125, .09, .08);
+  }
+
+  playWheelStop() {
+    this.tone(1120, 890, .24, 'sine', .22);
+    this.tone(1810, 1750, .11, 'sine', .045);
   }
 
   playNavigate() {
@@ -262,11 +272,9 @@ class SoundManager {
 
   playReveal() {
     this.withLevel(0.58, () => {
-      this.sweep(0.34, 500, 5200, 0.06);
-      this.bell(523, 0.24, 0.065, 0.06);
-      this.bell(659, 0.26, 0.07, 0.17);
-      this.bell(784, 0.32, 0.075, 0.29);
-      this.bell(1046, 0.42, 0.07, 0.43);
+      this.tone(405, 520, 0.13, 'triangle', 0.08);
+      this.bell(659, 0.18, 0.08, 0.07);
+      this.bell(880, 0.28, 0.08, 0.16);
     });
   }
 

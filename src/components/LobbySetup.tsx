@@ -192,7 +192,7 @@ export function LobbySetup({
   const [categoryTab, setCategoryTab] = useState<'official' | 'decks'>(
     initialDeckId && initialDeckId !== STARTER_DEMO_DECK.id ? 'decks' : 'official',
   );
-  const [compactGrid, setCompactGrid] = useState(false);
+  const [compactGrid, setCompactGrid] = useState(true);
   const [selectedDrawerOpen, setSelectedDrawerOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -445,8 +445,8 @@ export function LobbySetup({
     setTeams((prev) => [
       ...prev,
       {
-        name: names[idx] || `الفريق ${idx + 1}`,
-        color: TEAM_COLORS[idx % TEAM_COLORS.length].hex,
+        name: names.find(name => !prev.some(team => team.name === name)) ?? names[idx],
+        color: TEAM_COLORS.find(color => !prev.some(team => team.color === color.hex))?.hex ?? TEAM_COLORS[idx].hex,
         participantsCount: 5,
       },
     ]);
@@ -663,29 +663,23 @@ export function LobbySetup({
           </div>
         </div>
 
-        {/* Panels 1 & 2: Two Equal-Height Desktop Columns */}
-        <div className="lobby-setup-grid">
-          {/* Panel 1 (RTL Right): الفرق + ملخص اللوحة الجاهزة */}
-          <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-start gap-4">
-            <span className="shannes-step-badge absolute -top-4 left-5">1</span>
-
-            <div>
-
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h1 className="font-display font-black text-2xl text-[#1F112E]">الفرق</h1>
-              {lockedTeamCount && (
-                <span className="text-xs font-black bg-[#EDE7F6] text-[#63349B] border-2 border-[#1F112E] px-3 py-1 rounded-xl">
-                  مقفل على {lockedTeamCount} فرق حسب البنك
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-3">
+        <div className="setup-preview" data-teams={teams.length}>
+        {selectedDeckId === 'curated_custom' && <div className="deck-preview" aria-label="معاينة اللوحة">
+          {Array.from({length:maxCategoryLimit}, (_, i) => {
+            const cat = selectedCategoryItems[i];
+            return cat ? <button type="button" key={cat.id} aria-label={'إزالة ' + cat.name}
+              onClick={() => toggleCustomCategory(cat.id)}>
+              <img alt="" src={getUploadedCategoryArt(cat.id) || cat.coverImageUrl || getCategoryCardArt(cat.id, cat.iconKey)} />
+              <span>{cat.name}</span>
+            </button> : <a key={i} href="#game-categories" aria-label="اختيار فئة">+</a>;
+          })}
+        </div>}
+            <div className="setup-teams">
               {teams.map((team, idx) => (
                 <div
                   key={idx}
                   className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl p-3.5 space-y-2.5"
-                  style={{ borderRight: `6px solid ${team.color}` }}
+                  style={{ "--team": team.color } as CSSProperties}
                 >
                   <div className="flex items-center gap-2.5">
                     <span className="text-xs font-black text-[#1F112E]/80 whitespace-nowrap shrink-0">
@@ -745,6 +739,24 @@ export function LobbySetup({
               ))}
             </div>
 
+        </div>
+        {/* Panels 1 & 2: Two Equal-Height Desktop Columns */}
+        <div className="lobby-setup-grid">
+          {/* Panel 1 (RTL Right): الفرق + ملخص اللوحة الجاهزة */}
+          <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-start gap-4">
+            <span className="shannes-step-badge absolute -top-4 left-5">1</span>
+
+            <div>
+
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <h1 className="font-display font-black text-2xl text-[#1F112E]">الفرق</h1>
+              {lockedTeamCount && (
+                <span className="text-xs font-black bg-[#EDE7F6] text-[#63349B] border-2 border-[#1F112E] px-3 py-1 rounded-xl">
+                  مقفل على {lockedTeamCount} فرق حسب البنك
+                </span>
+              )}
+            </div>
+
             {!lockedTeamCount && teams.length < 4 && (
               <button
                 type="button"
@@ -757,6 +769,68 @@ export function LobbySetup({
             )}
             </div>
 
+            {/* Shared power-card selection; real available and selected counts. */}
+            <div className="power-card-settings" dir="rtl">
+              <div className="power-card-heading">
+                <h3>البطاقات المتاحة</h3>
+                <span dir="ltr" className="power-card-counter">{displayedCards.length} / {SELECTABLE_POWER_CARDS.length}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="نظام اختيار البطاقات">
+                <button type="button" aria-pressed={cardMode === 'shared'} onClick={() => changeCardMode('shared')}
+                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'shared' ? 'bg-[#FFE047]' : 'bg-white'}`}>
+                  بطاقات مشتركة
+                </button>
+                <button type="button" aria-pressed={cardMode === 'individual'} onClick={() => changeCardMode('individual')}
+                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'individual' ? 'bg-[#FFE047]' : 'bg-white'}`}>
+                  كل فريق يختار
+                </button>
+              </div>
+              {cardMode === 'individual' && (
+                <div className="flex flex-wrap gap-2 py-2" role="group" aria-label="اختيار الفريق">
+                  {teams.map((t, i) => (
+                    <button key={i} type="button" aria-pressed={editingTeamIndex === i} onClick={() => setEditingCardTeam(i)}
+                      style={{ borderColor: t.color }}
+                      className={`flex-1 min-w-[100px] rounded-xl border-2 px-3 py-2 font-black text-sm ${editingTeamIndex === i ? 'bg-[#1F112E] text-white' : 'bg-white text-[#1F112E]'}`}>
+                      {t.name.trim() || `الفريق ${i + 1}`} · {(t.selectedCards ?? cards).length}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="power-card-settings-note">
+                <div>
+                  <strong>{cardMode === 'shared' ? 'البطاقات المشتركة للفرق' : `بطاقات ${teams[editingTeamIndex]?.name || 'الفريق'}`}</strong>
+                  <small>{displayedCards.length} بطاقات مختارة؛ كل بطاقة تُستخدم مرة واحدة لكل فريق</small>
+                </div>
+              </div>
+              <div className="power-card-grid">
+                {SELECTABLE_POWER_CARDS.map((card) => {
+                  const active = displayedCards.includes(card.key);
+                  return (
+                    <div key={card.key} className="power-card-tile" data-active={active} data-card={card.key}>
+                      <button
+                        type="button"
+                        onClick={() => setInfoTip(`${card.title}: ${card.rule}`)}
+                        aria-label={`معلومات بطاقة ${card.title}`}
+                        className="power-card-info"
+                      >
+                        <Info size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        aria-label={`${active ? 'إلغاء' : 'تفعيل'} بطاقة ${card.title}`}
+                        onClick={() => toggleCard(card.key)}
+                        className="power-card-select"
+                      >
+                        <span className="power-card-check" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
+                        <span className="power-card-art"><PowerCardIcon card={card.key} /></span>
+                        <span className="power-card-name">{card.title}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
             {/* 3rd Balanced Section: ملخص الجاهزية واختيارات سريعة */}
             <div className="bg-[#F2ECE0] border-2 border-[#1F112E]/15 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -938,73 +1012,11 @@ export function LobbySetup({
 
             </div>
 
-            {/* Shared power-card selection; real available and selected counts. */}
-            <div className="power-card-settings" dir="rtl">
-              <div className="power-card-heading">
-                <h3>البطاقات المتاحة</h3>
-                <span dir="ltr" className="power-card-counter">{displayedCards.length} / {SELECTABLE_POWER_CARDS.length}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="نظام اختيار البطاقات">
-                <button type="button" aria-pressed={cardMode === 'shared'} onClick={() => changeCardMode('shared')}
-                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'shared' ? 'bg-[#FFE047]' : 'bg-white'}`}>
-                  بطاقات مشتركة
-                </button>
-                <button type="button" aria-pressed={cardMode === 'individual'} onClick={() => changeCardMode('individual')}
-                  className={`rounded-xl border-2 border-[#1F112E] px-3 py-2 text-sm font-black ${cardMode === 'individual' ? 'bg-[#FFE047]' : 'bg-white'}`}>
-                  كل فريق يختار
-                </button>
-              </div>
-              {cardMode === 'individual' && (
-                <div className="flex flex-wrap gap-2 py-2" role="group" aria-label="اختيار الفريق">
-                  {teams.map((t, i) => (
-                    <button key={i} type="button" aria-pressed={editingTeamIndex === i} onClick={() => setEditingCardTeam(i)}
-                      style={{ borderColor: t.color }}
-                      className={`flex-1 min-w-[100px] rounded-xl border-2 px-3 py-2 font-black text-sm ${editingTeamIndex === i ? 'bg-[#1F112E] text-white' : 'bg-white text-[#1F112E]'}`}>
-                      {t.name.trim() || `الفريق ${i + 1}`} · {(t.selectedCards ?? cards).length}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="power-card-settings-note">
-                <div>
-                  <strong>{cardMode === 'shared' ? 'البطاقات المشتركة للفرق' : `بطاقات ${teams[editingTeamIndex]?.name || 'الفريق'}`}</strong>
-                  <small>{displayedCards.length} بطاقات مختارة؛ كل بطاقة تُستخدم مرة واحدة لكل فريق</small>
-                </div>
-              </div>
-              <div className="power-card-grid">
-                {SELECTABLE_POWER_CARDS.map((card) => {
-                  const active = displayedCards.includes(card.key);
-                  return (
-                    <div key={card.key} className="power-card-tile" data-active={active} data-card={card.key}>
-                      <button
-                        type="button"
-                        onClick={() => setInfoTip(`${card.title}: ${card.rule}`)}
-                        aria-label={`معلومات بطاقة ${card.title}`}
-                        className="power-card-info"
-                      >
-                        <Info size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={active}
-                        aria-label={`${active ? 'إلغاء' : 'تفعيل'} بطاقة ${card.title}`}
-                        onClick={() => toggleCard(card.key)}
-                        className="power-card-select"
-                      >
-                        <span className="power-card-check" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
-                        <span className="power-card-art"><PowerCardIcon card={card.key} /></span>
-                        <span className="power-card-name">{card.title}</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           </section>
         </div>
 
         {/* Full-Width Section: الفئات (matching user reference screenshot) */}
-        <section className="lobby-panel shannes-panel reference-category-library p-5 sm:p-6 space-y-4">
+        <section id="game-categories" className="lobby-panel shannes-panel reference-category-library p-5 sm:p-6 space-y-4">
           <div className="reference-category-source-tabs flex items-center gap-2">
                 <button
                   type="button"

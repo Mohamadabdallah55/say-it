@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { LIFELINE_META, PRE_QUESTION_LIFELINES } from '../game/pdfValidation';
 import type { LifelineType } from '../game/types';
 import { PowerCardIcon } from './PowerCardIcon';
@@ -35,11 +36,14 @@ export function SpecialCards({
   choose: (key: LifelineType) => void;
   skip: () => void;
 }) {
+  const [selected, setSelected] = useState<LifelineType | null>(null);
   const visibleCards = PRE_QUESTION_CARDS.filter(
     (c) =>
       PRE_QUESTION_LIFELINES.includes(c.key) &&
       (!allowed || allowed.includes(c.key)),
   );
+
+  const canUse = selected && visibleCards.some(card => card.key === selected) && !used.includes(selected) && remaining !== 0;
 
   return (
     <section className="round-scene lifeline-stage mx-auto w-full max-w-[760px] space-y-4 py-2 text-center">
@@ -81,7 +85,8 @@ export function SpecialCards({
                 type="button"
                 key={card.key}
                 disabled={!host || spent}
-                onClick={() => { soundFX.playSurprise(); choose(card.key); }}
+                aria-pressed={selected === card.key}
+                onClick={() => { soundFX.playSelect(); setSelected(selected === card.key ? null : card.key); }}
                 className={`rounded-2xl border-2 border-[#1F112E] bg-white p-4 md:p-5 flex flex-col items-center justify-center text-center gap-2 transition ${
                   spent
                     ? 'opacity-45 cursor-not-allowed'
@@ -103,14 +108,12 @@ export function SpecialCards({
         </div>
 
         {host ? (
-          <button
-            type="button"
-            aria-label="تخطِّ البطاقة ومتابعة السؤال"
-            onClick={() => { soundFX.playClick(); skip(); }}
-            className="game-btn-3d w-full rounded-2xl border-[2.5px] border-[#1F112E] bg-[#2C1844] hover:bg-[#3B215A] py-3.5 text-white font-display font-black text-lg md:text-xl shadow-[0_4px_0_#140A20] cursor-pointer"
-          >
-            تخطِّ
-          </button>
+          <div className="card-decision">
+            <button type="button" disabled={!canUse} onClick={() => {
+              if (selected && canUse) { soundFX.playSurprise(); choose(selected); }
+            }}>استخدم البطاقة</button>
+            <button type="button" onClick={() => { soundFX.playClick(); skip(); }}>بدون بطاقة</button>
+          </div>
         ) : (
           <p className="text-sm font-bold text-[#1F112E]/70">بانتظار اختيار المشرف...</p>
         )}
