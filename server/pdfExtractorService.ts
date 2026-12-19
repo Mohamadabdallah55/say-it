@@ -92,8 +92,8 @@ export function detectUploadedFileKind(fileName: string, mimeType?: string): 'pd
   const mime = (mimeType || '').toLowerCase();
   if (lower.endsWith('.pdf') || mime === 'application/pdf') return 'pdf';
   if (
-    /\.(png|jpe?g|webp|gif|bmp)$/i.test(lower) ||
-    mime.startsWith('image/')
+    /\.(png|jpe?g|webp)$/i.test(lower) ||
+    ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(mime)
   ) {
     return 'image';
   }
