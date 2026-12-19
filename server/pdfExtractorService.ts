@@ -218,10 +218,10 @@ async function analyzeImageWithVisionModel(params: {
 }): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'nvidia' }> {
   if (params.captionOnly) return { extractedText: '', visualCaption: 'شكل توضيحي مضمّن من ' + params.fileName + ' (صفحة ' + params.pageNumber + ')', visualType: 'diagram', hasEducationalContent: true };
   if (!nvidiaConfigured()) throw new Error('NVIDIA: مفتاح NVIDIA_API_KEY غير مهيأ على الخادم.');
-  const match = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(params.imageDataUrl.trim());
+  const match = /^data:image\\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(params.imageDataUrl.trim());
   if (!match) throw new Error('NVIDIA: الصيغ المدعومة للصور هي PNG وJPG وWEBP فقط.');
-  const mimeType = match[1].toLowerCase();
-  const imageBase64 = match[3];
+  const mimeType = 'image/' + match[1].toLowerCase();
+  const imageBase64 = match[2];
   const prompt = [
     'مهمتك OCR فقط: انسخ كل النص التعليمي الظاهر في الصورة حرفيًا.',
     'هذه الصورة إما صفحة ممسوحة من PDF أو صورة درس مستقلة. استخرج العناوين والفقرات والنقاط والأرقام والتواريخ والمعادلات والخيارات والجداول.',
