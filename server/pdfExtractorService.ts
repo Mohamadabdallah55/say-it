@@ -214,171 +214,28 @@ function shouldUseLegacyFixtureGeminiPath(): boolean {
 }
 
 async function analyzeImageWithVisionModel(params: {
-  imageDataUrl: string;
-  fileName: string;
-  pageNumber: number;
-  contextHint?: string;
-  captionOnly?: boolean;
-}): Promise<{
-  extractedText: string;
-  visualCaption: string;
-  visualType: string;
-  hasEducationalContent: boolean;
-  provider?: 'mistral' | 'nvidia';
-}> {
-  // Mistral is deliberately restricted to OCR. NVIDIA receives only the resulting
-  // text later, where it plans categories and generates/verifies quiz questions.
-  if (params.captionOnly) {
-    return {
-      extractedText: '',
-      visualCaption: `شكل توضيحي مضمّن من ${params.fileName} (صفحة ${params.pageNumber})`,
-      visualType: 'diagram',
-      hasEducationalContent: true,
-    };
-  }
-
-  const runNvidiaVisionOcr = async (mimeType: string, imageBase64: string) => {
-    if (!nvidiaConfigured()) {
-      throw new Error('MISTRAL: خدمة OCR تتطلب اشتراكًا، وNVIDIA Vision غير مهيأ كبديل.');
-    }
-    const prompt = [
-      'استخرج النص الظاهر في الصورة حرفيًا لأغراض تعليمية.',
-      'حافظ على اللغة الأصلية (العربية أو الإنجليزية)، والعناوين، والترقيم، والمعادلات، والجداول وترتيبها.',
-      'لا تلخّص، ولا تخترع كلمات غير واضحة. ضع [غير واضح] فقط عند تعذر القراءة.',
-      'أعد النص المستخرج فقط دون مقدمة أو تعليق.',
-      'إذا كانت الصورة تحتوي على أسئلة، انسخ السؤال والخيارات كما هي ولا تحلها.',
-    ].join('\\n');
-    const extractedText = await nvidiaLesson({
-      contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }] }],
-      config: { systemInstruction: 'أنت محرك OCR دقيق. مهمتك نسخ النص المرئي فقط دون استنتاج أو إعادة صياغة.', maxOutputTokens: 4096 },
-    });
-    if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('NVIDIA: لم يُرجع استخراج الصورة أي نص.');
-    return {
-      extractedText: extractedText.trim(),
-      visualCaption: 'نص مستخرج بواسطة NVIDIA Vision من ' + params.fileName + '، صفحة ' + params.pageNumber,
-      visualType: 'page_scan',
-      hasEducationalContent: true,
-      provider: 'nvidia' as const,
-    };
-  };
-
-  const key = process.env.MISTRAL_API_KEY?.trim();
-  if (!key) {
-    const matchWithoutKey = /^data:(image\\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(params.imageDataUrl.trim());
-    if (!matchWithoutKey) throw new Error('MISTRAL: تعذر تجهيز الصورة بصيغة Base64 صالحة.');
-    return runNvidiaVisionOcr(matchWithoutKey[1], matchWithoutKey[2]);
-  }
-
-  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(params.imageDataUrl.trim());
-  if (!match) throw new Error('MISTRAL: تعذر تجهيز الصورة بصيغة Base64 صالحة.');
-  const mimeType = match[1];
-  if (!/^image\/(png|jpeg|webp|gif|bmp|tiff|avif|heic|heif)$/i.test(mimeType)) {
-    throw new Error('MISTRAL: صيغة الصورة غير مدعومة للقراءة.');
-  }
-
-  const requestBody = JSON.stringify({
-    model: process.env.MISTRAL_OCR_MODEL?.trim() || 'mistral-ocr-latest',
-    document: {
-      type: 'image_url',
-      image_url: params.imageDataUrl,
-    },
-    table_format: 'markdown',
-    include_blocks: false,
-    image_limit: 0,
+  imageDataUrl: string; fileName: string; pageNumber: number; contextHint?: string; captionOnly?: boolean;
+}): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'nvidia' }> {
+  if (params.captionOnly) return { extractedText: '', visualCaption: 'شكل توضيحي مضمّن من ' + params.fileName + ' (صفحة ' + params.pageNumber + ')', visualType: 'diagram', hasEducationalContent: true };
+  if (!nvidiaConfigured()) throw new Error('NVIDIA: مفتاح NVIDIA_API_KEY غير مهيأ على الخادم.');
+  const match = /^data:(image\\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(params.imageDataUrl.trim());
+  if (!match) throw new Error('NVIDIA: الصيغ المدعومة للصور هي PNG وJPG وWEBP فقط.');
+  const mimeType = match[1].toLowerCase();
+  const imageBase64 = match[3];
+  const prompt = [
+    'مهمتك OCR فقط: انسخ كل النص التعليمي الظاهر في الصورة حرفيًا.',
+    'هذه الصورة إما صفحة ممسوحة من PDF أو صورة درس مستقلة. استخرج العناوين والفقرات والنقاط والأرقام والتواريخ والمعادلات والخيارات والجداول.',
+    'حافظ على العربية والإنجليزية كما تظهر، وعلى ترتيب القراءة من أعلى لأسفل ومن اليمين لليسار عند النص العربي.',
+    'لا تلخّص ولا تشرح ولا تجب عن الأسئلة الموجودة في المصدر ولا تولّد أسئلة جديدة في مرحلة OCR.',
+    'لا تخمّن النص المطموس. استخدم [غير واضح] في الموضع الذي لا يمكن قراءته.',
+    'أعد النص المستخرج فقط. اسم الملف: ' + params.fileName + '. رقم الصفحة المصدرية: ' + params.pageNumber + '.',
+  ].join('\\n');
+  const extractedText = await nvidiaLesson({
+    contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }] }],
+    config: { systemInstruction: 'أنت محرك OCR تعليمي دقيق يعمل على صور PNG وJPG وWEBP وصفحات PDF المصورة بعد تحويلها إلى صور. انسخ ما تراه فقط ولا تخترع أي محتوى.', maxOutputTokens: 4096 },
   });
-
-  let response: Response | null = null;
-  let lastStatus = 0;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    response = await fetch('https://api.mistral.ai/v1/ocr', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(90_000),
-      headers: {
-        Authorization: 'Bearer ' + key,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: requestBody,
-    }).catch((error: unknown) => {
-      const detail = error instanceof Error && error.name === 'TimeoutError'
-        ? 'انتهت مهلة قراءة الصورة.'
-        : 'تعذر الاتصال بخدمة OCR.';
-      throw new Error('MISTRAL: ' + detail);
-    });
-
-    if (response.ok) break;
-    lastStatus = response.status;
-    if (response.status === 402) {
-      await response.text().catch(() => '');
-      return runNvidiaVisionOcr(mimeType, imageBase64);
-    }
-    const requestId = response.headers.get('x-request-id') || response.headers.get('request-id') || '';
-    const retryAfter = response.headers.get('retry-after');
-    const raw = await response.text().catch(() => '');
-    let providerMessage = '';
-    try {
-      const parsed = JSON.parse(raw) as { message?: string; error?: { message?: string } | string };
-      providerMessage = typeof parsed.message === 'string' ? parsed.message :
-        typeof parsed.error === 'string' ? parsed.error :
-        typeof parsed.error?.message === 'string' ? parsed.error.message : '';
-    } catch {
-      providerMessage = raw.slice(0, 180).replace(/\s+/g, ' ').trim();
-    }
-
-    if (attempt < 3 && [429, 500, 502, 503, 504].includes(response.status)) {
-      const retrySeconds = retryAfter
-        ? (Number.isFinite(Number(retryAfter)) ? Number(retryAfter) : Math.max(0, (Date.parse(retryAfter) - Date.now()) / 1000))
-        : 0;
-      const delayMs = Math.min(30_000, Math.max(1000 * (2 ** (attempt + 1)), retrySeconds * 1000));
-      await new Promise(resolve => setTimeout(resolve, delayMs));
-      continue;
-    }
-
-    const reason = response.status === 401 || response.status === 403
-      ? 'Mistral رفض مفتاح API. تحقق من صلاحية المفتاح.'
-      : response.status === 429
-        ? 'تجاوزت حد طلبات OCR أو رصيد الحساب.'
-        : response.status >= 500
-          ? 'خدمة Mistral OCR غير متاحة بعد إعادة المحاولة.'
-          : 'رفضت Mistral طلب OCR.';
-    const trace = requestId ? ' (request-id: ' + requestId + ')' : '';
-    throw new Error('MISTRAL: ' + reason + ' (HTTP ' + response.status + ')' +
-      (providerMessage ? ' ' + providerMessage.slice(0, 180) : '') + trace);
-  }
-
-  if (!response?.ok) {
-    throw new Error('MISTRAL: فشل OCR بعد إعادة المحاولة (HTTP ' + lastStatus + ').');
-  }
-
-  const payload = await response.json() as {
-    pages?: Array<{ index?: number; markdown?: string; tables?: Array<{ content?: string }> }>;
-  };
-  const pages = Array.isArray(payload.pages) ? payload.pages : [];
-  const extractedText = pages
-    .map((page, index) => {
-      const markdown = typeof page.markdown === 'string' ? page.markdown.trim() : '';
-      const tables = Array.isArray(page.tables)
-        ? page.tables.map(table => typeof table.content === 'string' ? table.content.trim() : '').filter(Boolean).join('\n')
-        : '';
-      const pageText = [markdown, tables && !markdown.includes(tables) ? tables : ''].filter(Boolean).join('\n');
-      return pageText ? `[صفحة ${(page.index ?? index) + 1}]\n${pageText}` : '';
-    })
-    .filter(Boolean)
-    .join('\n\n')
-    .trim();
-
-  if (!extractedText) {
-    throw new Error('MISTRAL: نجح الاتصال لكن لم يُرجع OCR أي نص لهذه الصورة.');
-  }
-
-  return {
-    extractedText: extractedText.replace(/[^\S\n]+/g, ' ').trim(),
-    visualCaption: `نص تعليمي مستخرج بواسطة Mistral OCR من ${params.fileName}، صفحة ${params.pageNumber}`,
-    visualType: 'page_scan',
-    hasEducationalContent: true,
-    provider: 'mistral',
-  };
+  if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('NVIDIA: لم يُرجع استخراج الصورة أي نص.');
+  return { extractedText: extractedText.trim(), visualCaption: 'نص مستخرج بواسطة NVIDIA Vision من ' + params.fileName + '، صفحة ' + params.pageNumber, visualType: 'page_scan', hasEducationalContent: true, provider: 'nvidia' };
 }
 
 async function analyzeComprehensionChunk(params: {
@@ -397,7 +254,7 @@ async function analyzeComprehensionChunk(params: {
   hypotheticalSections: string[];
   isReligiousContent: boolean;
 }> {
-  const prompt = `اقرأ الجزء رقم (${params.chunkIndex} من ${params.totalChunks}) من المحتوى التعليمي المرفق بدقة كاملة لفهم أفكاره قبل توليد أي أسئلة (الفئة العمرية: ${params.ageGroup}).
+  const prompt = `اقرأ الجزء رقم (${params.chunkIndex} من ${params.totalChunks}) من المحتوى التعليمي المستخرج من PDF نصي أو PDF مصوّر أو صور PNG/JPG/WEBP بدقة كاملة لفهم أفكاره قبل توليد أي أسئلة (الفئة العمرية: ${params.ageGroup}).
 استخرج JSON منظمًا يضم:
 - topics: العناوين والمحاور الرئيسية في هذا الجزء
 - subTopics: الأفكار والمحاور الفرعية الدقيقة
@@ -608,7 +465,7 @@ export async function extractAndAnalyzeBatch(params: {
     .map((x) => `${x.file.fileName}:${x.hash}`)
     .join('|');
   const batchHash = nvidiaConfigured()
-    ? crypto.createHash('sha256').update(JSON.stringify([nvidiaModel(),process.env.MISTRAL_OCR_MODEL?.trim() || 'mistral-ocr-latest',batchHashInput])).digest('hex')
+    ? crypto.createHash('sha256').update(JSON.stringify([nvidiaModel(),'nvidia-vision-ocr-v1',batchHashInput])).digest('hex')
     : perFileHashes.length === 1
       ? perFileHashes[0].hash
       : crypto.createHash('sha256').update(batchHashInput).digest('hex');
@@ -630,7 +487,7 @@ export async function extractAndAnalyzeBatch(params: {
   }
 
   if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم.');
-  if (!process.env.MISTRAL_API_KEY?.trim()) throw new Error('MISTRAL_API_KEY غير مهيأ على الخادم.');
+  if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم.');
   const hasVisionEngine = true;
 
   // Render scanned pages on demand on the server; never retain a whole PDF's Base64 images.
@@ -640,7 +497,6 @@ export async function extractAndAnalyzeBatch(params: {
   const extraWarnings: string[] = [];
   let usedPyMuPdfAnywhere = false;
   let usedVisionAnywhere = false;
-  let usedMistralOcrAnywhere = false;
   let usedNvidiaVisionAnywhere = false;
   let globalUnitNum = 1;
 
@@ -669,7 +525,6 @@ export async function extractAndAnalyzeBatch(params: {
       const visualType=read?.visualType || 'illustration';
       if (extractedText) {
         usedVisionAnywhere = true;
-        if (read?.provider === 'mistral') usedMistralOcrAnywhere = true;
         if (read?.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
       }
       else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}». جرّب صورة أوضح.`);
@@ -811,7 +666,6 @@ export async function extractAndAnalyzeBatch(params: {
         for (const result of batchResults) {
           if (result.text) {
             ocrByPage.set(result.pageNumber, result.text);
-            if (result.provider === 'mistral') usedMistralOcrAnywhere = true;
             if (result.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
           }
           else missed.push(result.pageNumber);
@@ -920,7 +774,13 @@ export async function extractAndAnalyzeBatch(params: {
     .join('\n');
 
   const synthesisPrompt = `أنت خبير تربوي ومحلل مناهج فائق الدقة لمسابقة «يمكن هاي» (الفئة العمرية: ${ageGroup}).
-تم استخراج المحتوى الكامل من الملفات التالية (${totalUnitsCount} وحدة/صفحة إجمالًا):
+أنواع المصادر التي يدعمها هذا المسار:
+- PDF نصي: اقرأ النص المستخرج مع المحافظة على رقم الصفحة.
+- PDF ممسوح ضوئيًا: اقرأ صور الصفحات التي حُولت إلى صور بواسطة NVIDIA Vision، صفحة صفحة وبالترتيب.
+- صور الدروس المستقلة: PNG وJPG/JPEG وWEBP؛ اقرأ النص والجداول والرسوم التعليمية الظاهرة.
+- ملفات مختلطة: قد يرفع المستخدم أكثر من PDF وصورة في دفعة واحدة؛ اربط كل معلومة باسم الملف ورقم الصفحة، ولا تخلط مصادر الملفات.
+- لا تدّعِ دعم DOCX أو PPTX أو XLSX أو ملفات صوت/فيديو في هذا المسار؛ هذه الصيغ غير مفعّلة للرفع حاليًا.
+تم استخراج المحتوى من الملفات التالية بواسطة قراءة PDF النصية وNVIDIA Vision للصفحات المصوّرة والصور (${totalUnitsCount} وحدة/صفحة إجمالًا):
 ${filesHeader}
 
 اقرأ المحتوى الشامل التالي (الذي يغطي 100% من الملفات والصفحات من الأولى للأخيرة) وأنتج تحليلًا معرفيًا كاملًا بصيغة JSON يتضمن:
@@ -950,7 +810,7 @@ ${representativeText}`;
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       systemInstruction:
-        'أنت محلل مناهج عربي دقيق. استوعب كامل الصفحات والصور المرفوعة وأخرج كائن JSON منظمًا فقط دون اختلاق أي معلومة من خارج المصدر.',
+        'أنت محلل مناهج عربي دقيق. المصادر المسموحة: PDF نصي، صفحات PDF المصورة، وصور PNG/JPG/WEBP، منفردة أو مختلطة. استوعب كامل الصفحات والصور المرفوعة وأخرج كائن JSON منظمًا فقط. اربط كل حقيقة بمصدرها ورقم صفحتها متى توفر، ولا تخترع معلومة ولا تفترض محتوى لم يُقرأ.',
       responseMimeType: 'application/json',
     },
   });
@@ -989,7 +849,6 @@ ${representativeText}`;
 
   const extractionMethod: PdfAnalysisReport['extractionMethod'] =
     usedNvidiaVisionAnywhere ? 'nvidia_vision' :
-    usedMistralOcrAnywhere && nvidiaConfigured() ? 'mistral_ocr_nvidia' :
     nvidiaConfigured() ? 'nvidia_text' :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
