@@ -825,10 +825,30 @@ export function normalizeGeminiQuestionList(
     // Require a literal source quote. A model's page hint alone is insufficient.
     const quote = normalizeArabicText(normalized.sourceSnippet || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
     if (quote.length < 12) return [];
-    const containsQuote = (text: string) => normalizeArabicText(text).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').includes(quote);
-    const matches = pages.filter(p => containsQuote(p.text));
+    const cleanSource = (text: string) => normalizeArabicText(text)
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const containsQuote = (text: string) => cleanSource(text).includes(quote);
     const requestedFile = typeof q.sourceFileName === 'string' ? q.sourceFileName.trim() : '';
-    const candidates = matches.filter(p => !requestedFile || sourceUnits.find(u => u.num === p.num)?.sourceFileName === requestedFile);
+    const eligiblePages = pages.filter(p =>
+      !requestedFile || sourceUnits.find(u => u.num === p.num)?.sourceFileName === requestedFile
+    );
+    const exactMatches = eligiblePages.filter(p => containsQuote(p.text));
+    let candidates = exactMatches;
+    // OCR and Arabic punctuation/spacing can differ slightly between extraction
+    // and model quotations. Permit a high-overlap quote match on the stated page.
+    if (candidates.length === 0) {
+      const quoteTokens = [...new Set(quote.split(/\s+/).filter(token => token.length >= 3))];
+      if (quoteTokens.length >= 4) {
+        const ranked = eligiblePages.map(page => {
+          const pageText = cleanSource(page.text);
+          const pageTokens = new Set(pageText.split(/\s+/));
+          const overlap = quoteTokens.filter(token => pageTokens.has(token)).length / quoteTokens.length;
+          return { page, overlap };
+        }).filter(item => item.overlap >= 0.8)
+          .sort((a, b) => b.overlap - a.overlap);
+        candidates = ranked.map(item => item.page);
+      }
+    }
     const matchedPage = candidates.find(p => p.num === normalized.pageNumber)?.num ??
       (candidates.length === 1 ? candidates[0].num : undefined);
     if (!matchedPage) return [];
@@ -1024,9 +1044,8 @@ ${buildStrictAccuracyRules({
 نص الدرس (تركيز على نطاق صفحات الفئة ص ${startP}–${endP}):
 ${excerpt}`;
 
-  let parsed: { questions?: RawGeminiQuestion[] } = {};
   try {
-    parsed = await generateStructuredJsonWithFallback<{
+    const parsed = await generateStructuredJsonWithFallback<{
     questions?: RawGeminiQuestion[];
   }>({
     contents: buildMultimodalContents(prompt, categoryVisuals),
@@ -1087,6 +1106,17 @@ ${excerpt}`;
     if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
       throw new Error(`استجابة النموذج لم تتضمن أسئلة الفئة «${params.categoryPlan.name}».`);
     }
+    const normalizedQuestions = normalizeGeminiQuestionList(
+      parsed.questions, params.pages, false, params.visuals ?? [], params.sourceUnits,
+    );
+    if (normalizedQuestions.length === 0) {
+      throw new Error(`لم تجتز أسئلة الفئة «${params.categoryPlan.name}» مطابقة اقتباس المصدر والصفحة.`);
+    }
+    const verifiedQuestions = await verifyQuestionsWithSource(normalizedQuestions);
+    if (verifiedQuestions.length === 0) {
+      throw new Error(`لم يجتز أي سؤال من الفئة «${params.categoryPlan.name}» التحقق من المصدر.`);
+    }
+    return verifiedQuestions;
   } catch (error) {
     if (isQuotaError(error) || (params.fallbackDepth ?? 0) >= 2) throw error;
 
@@ -1131,13 +1161,6 @@ ${excerpt}`;
     return recovered;
   }
 
-  return verifyQuestionsWithSource(normalizeGeminiQuestionList(
-    parsed.questions,
-    params.pages,
-    false,
-    params.visuals ?? [],
-    params.sourceUnits,
-  ));
 }
 
 interface MissingMatrixSlot {
