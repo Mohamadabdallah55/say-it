@@ -1,4 +1,4 @@
-import {nvidiaConfigured, nvidiaModel} from './nvidia';
+import {nvidiaConfigured, nvidiaModel, nvidiaParseDocument} from './nvidia';
 import crypto from 'node:crypto';
 import { ThinkingLevel, Type } from '@google/genai';
 import { PDFParse } from 'pdf-parse';
@@ -225,47 +225,25 @@ async function analyzeImageWithVisionModel(params: {
   visualType: string;
   hasEducationalContent: boolean;
 }> {
-  const promptText = params.captionOnly
-    ? `صف الشكل التعليمي الظاهر في الصورة باختصار ودقة. لا تنسخ النصوص كاملة؛ المطلوب وصف العناصر المهمة وتحديد نوع الشكل وهل له محتوى تعليمي. أعد JSON فقط: {"extractedText":"","visualCaption":"وصف مختصر","visualType":"diagram","hasEducationalContent":true}. استخدم false فقط للزخارف أو الصور الفارغة. لا تخترع أي تفاصيل.`
-    : `حلّل هذه الصورة التعليمية بدقة تامة (الملف: "${params.fileName}"، موضع/صفحة ${params.pageNumber})${
-    params.contextHint ? ` ضمن موضوع: ${params.contextHint}` : ''
-  }.
-المطلوب استخراج كل المحتوى التعليمي الحقيقي دون اختلاق أي معلومة:
-1. extractedText: انسخ جميع النصوص والعناوين والجداول والمعادلات والأرقام والبيانات الظاهرة في الصورة بدقة بالعربية (أو لغتها الأصلية مع التوضيح). إذا احتوت الصورة على جدول، حوّله إلى سطور واضحة بصيغة (العمود: القيمة | ...). إذا احتوت على رسم أو خريطة أو مخطط، صف تفاصيله وعناصره بدقة لاستخدامها في الأسئلة.
-2. visualCaption: وصف عربي دقيق ومختصر لما يعرضه الشكل أو الصورة (بدون كشف إجابة مباشرة إن أمكن).
-3. visualType: أحد القيم [diagram, map, chart, table, photo, illustration, page_scan].
-4. hasEducationalContent: true إذا كانت تحتوي محتوى علميًا أو تعليميًا، أو false فقط إن كانت مجرد شعار زخرفي أو صفحة فارغة.
-
-أعد JSON فقط بالحقول: extractedText, visualCaption, visualType, hasEducationalContent.`;
-
-  const payload = await generateStructuredJsonWithFallback<{
-    extractedText?: string;
-    visualCaption?: string;
-    visualType?: string;
-    hasEducationalContent?: boolean;
-  }>({
-    contents: {
-      parts: [
-        { text: promptText },
-        {
-          inlineData: stripDataUrlPrefix(params.imageDataUrl),
-        },
-      ],
-    },
-    contextLabel: `تحليل بصري واستخراج النص من ${params.fileName} (ص ${params.pageNumber})`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      systemInstruction:
-        params.captionOnly ? 'صف الشكل باختصار وبلا اختلاق.' : 'أنت محرك رؤية وقراءة تعليمية عربي فائق الدقة. استخرج كل النصوص والجداول والبيانات الظاهرة في الصورة بدقة حرفية دون اختلاق.',
-      responseMimeType: 'application/json',
-    },
+  const parsedContent = await nvidiaParseDocument({
+    imageDataUrl: params.imageDataUrl,
+    fileName: params.fileName,
   });
-
+  const extractedText = parsedContent
+    .replace(/<x_[^>]+>|<y_[^>]+>|<class_[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const visualType = /tabular|<class_Table>/i.test(parsedContent) ? 'table'
+    : /<class_Chart>|chart|رسم بياني/i.test(parsedContent) ? 'chart'
+    : /<class_Picture>|<class_Diagram>/i.test(parsedContent) ? 'diagram' : 'page_scan';
+  const visualCaption = extractedText
+    ? (params.captionOnly ? 'شكل تعليمي يحتوي على: ' : 'محتوى الصفحة: ') + extractedText.slice(0, 240)
+    : 'صفحة مصوّرة؛ لم يُستخرج نص واضح منها.';
   return {
-    extractedText: (payload.extractedText || '').replace(/[^\S\n]+/g, ' ').trim(),
-    visualCaption: (payload.visualCaption || '').trim() || `صورة من ${params.fileName}`,
-    visualType: (payload.visualType || 'illustration').trim(),
-    hasEducationalContent: payload.hasEducationalContent !== false,
+    extractedText: extractedText.replace(/[^\S\n]+/g, ' ').trim(),
+    visualCaption,
+    visualType,
+    hasEducationalContent: extractedText.length > 10,
   };
 }
 
