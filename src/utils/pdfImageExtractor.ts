@@ -27,6 +27,7 @@ interface RenderedPageCanvas {
 async function renderPdfPages(
   file: File,
   onProgress?: (msg: string) => void,
+  ocrLimit?: number,
 ): Promise<{ totalPages: number; rendered: RenderedPageCanvas[] }> {
   const buffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
@@ -34,7 +35,7 @@ async function renderPdfPages(
 
   try {
     const totalPages = pdfDoc.numPages || 1;
-    const chosenPages = selectPagesToRender(totalPages, 16);
+    const chosenPages = ocrLimit ? Array.from({length:totalPages},(_,i)=>i+1) : selectPagesToRender(totalPages, 16);
     const rendered: RenderedPageCanvas[] = [];
 
     for (let i = 0; i < chosenPages.length; i++) {
@@ -42,8 +43,13 @@ async function renderPdfPages(
       onProgress?.(`تحويل صفحات الـ PDF إلى صور (${i + 1} / ${chosenPages.length})...`);
       try {
         const page = await pdfDoc.getPage(pageNumber);
+        if (ocrLimit) {
+          const content=await page.getTextContent();
+          const text=content.items.map(item=>'str' in item?item.str:'').join('');
+          if (text.replace(/[^\p{L}\p{N}]/gu,'').length>=45) {page.cleanup();continue;}
+        }
         const baseViewport = page.getViewport({ scale: 1 });
-        const targetWidth = 1120;
+        const targetWidth = ocrLimit ? 1480 : 1120;
         const scale = Math.min(2.2, Math.max(1.0, targetWidth / Math.max(1, baseViewport.width)));
         const viewport = page.getViewport({ scale });
 
@@ -59,7 +65,7 @@ async function renderPdfPages(
         await page.render({ canvasContext: ctx, canvas, viewport }).promise;
 
         // Compact detection JPEG (~820px max width) for fast Gemini bounding-box vision
-        const detMaxW = 840;
+        const detMaxW = ocrLimit ? 1480 : 840;
         let detectionImageBase64: string;
         if (canvas.width > detMaxW) {
           const detCanvas = document.createElement('canvas');
@@ -81,6 +87,10 @@ async function renderPdfPages(
 
         rendered.push({ pageNumber, canvas, detectionImageBase64 });
         page.cleanup();
+        if (ocrLimit) {
+          canvas.width=canvas.height=0;
+          if (rendered.length>=ocrLimit) break;
+        }
       } catch (pageErr) {
         console.warn(`[pdfImageExtractor] Skipping visual render on page ${pageNumber}:`, pageErr);
       }
@@ -140,13 +150,16 @@ export async function renderPdfPagesForServerOcr(
   maxPagesPerFile = 10,
 ): Promise<Array<{ fileName: string; pageNumber: number; imageBase64: string }>> {
   const results: Array<{ fileName: string; pageNumber: number; imageBase64: string }> = [];
+  let remaining=15*1024*1024;
   for (const file of files) {
     const isPdf =
       file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
     if (!isPdf) continue;
     try {
-      const { rendered } = await renderPdfPages(file);
+      const { rendered } = await renderPdfPages(file,undefined,maxPagesPerFile);
       for (const page of rendered.slice(0, maxPagesPerFile)) {
+        remaining-=page.detectionImageBase64.length+file.name.length*4+100;
+        if (remaining<0) return results;
         results.push({
           fileName: file.name,
           pageNumber: page.pageNumber,

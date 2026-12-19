@@ -206,6 +206,7 @@ export function formatGeminiError(err: unknown): string {
   const msg = getErrorText(err);
   const lower = msg.toLowerCase();
 
+  if (msg.startsWith('NVIDIA:')) return msg;
   if (msg.includes('GEMINI_API_KEY')) {
     return 'مفتاح Gemini API غير مهيأ على الخادم. أضف GEMINI_API_KEY في Environment على Render لخادم يمكن هاي.';
   }

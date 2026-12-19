@@ -1,3 +1,4 @@
+import { nvidiaConfigured } from './nvidia';
 import {
   evaluateAnswersLocally,
   resolveTurnOwnerPriorityVerdict,
@@ -98,7 +99,7 @@ export async function askGameAssistant(params: {
   message: string;
   history?: AssistantChatMessage[];
   roomContext?: AssistantRoomContextInput;
-}): Promise<{ reply: string; canRevealAnswer: boolean; provider: 'nashmi_gemini' | 'local_guide' | 'unavailable' }> {
+}): Promise<{ reply: string; canRevealAnswer: boolean; provider: 'nvidia' | 'nashmi_gemini' | 'local_guide' | 'unavailable' }> {
   const userMessage = (params.message || '').trim();
   if (!userMessage) {
     throw new Error('يرجى كتابة سؤالك أولًا.');
@@ -154,7 +155,9 @@ export async function askGameAssistant(params: {
    - «فرصة ثانية»: تضيف +15 ثانية للوقت وتمنح محاولة إضافية.
    - «تبديل السؤال»: تستبدل السؤال بسؤال احتياطي من نفس البنك.
    - «إجابتان» (جاوب جوابين): تتيح للفريق تقديم إجابتين في هذا السؤال على جميع أنواع الأسئلة.
-   - «تحدي الجرس»: تفتح السؤال للمنافسة السريعة عبر الجرس.
+   - «صمت»: تمنع الفرق الأخرى من الإجابة على السؤال.
+   - «افرد أوراقك»: يكسب صاحب الدور ثلاثة أضعاف النقاط إذا أصاب ويخسر ثلاثة أضعافها إذا أخطأ.
+   - «شنّص» لتبديل السؤال و«ألو» للمساعدة، لا يمكن اختيارهما معًا.
 4. دور الحكم الذكي العادل:
    - إذا سُئلت عن قبول إجابة طالب أو خلاف تحكيمي وكان مسموحًا برؤية الإجابة، قارن إجابة الطالب بالإجابة النموذجية والتفسير المرفق، وأصدر حكمًا واضحًا: «إجابة مقبولة»، أو «مقبولة جزئيًا — يُفضّل توضيح...»، أو «غير مطابقة»، مع ذكر السبب العلمي/التربوي باختصار.
    - إذا كانت الإجابة محجوبة عن الجمهور قبل الكشف، اعتذر بلباقة ولا تلمّح للإجابة أبدًا.
@@ -168,7 +171,7 @@ ${contextSummary}`;
 
   try {
     if (!sharedNashmiConfigured()) {
-      return { reply: 'ربط يزن غير مفعّل على السيرفر. تأكد من إعداد NASHMI_SHARED_SECRET ثم أعد النشر.', canRevealAnswer, provider: 'unavailable' };
+      return { reply: 'المحادثة المباشرة مش مفعّلة حاليًا. جرّب شرح القوانين أو التحكيم المحلي.', canRevealAnswer, provider: 'unavailable' };
     }
     let reply: string;
     {
@@ -198,7 +201,7 @@ ${contextSummary}`;
         provider: 'unavailable',
       };
     }
-    return { reply: cleanReply, canRevealAnswer, provider: 'nashmi_gemini' };
+    return { reply: cleanReply, canRevealAnswer, provider: nvidiaConfigured() ? 'nvidia' : 'nashmi_gemini' };
   } catch (err) {
     throw new Error(formatGeminiError(err));
   }
@@ -214,7 +217,7 @@ export interface JudgeAnswersParams {
 export interface JudgeAnswersResult {
   verdict: JudgeVerdict;
   usedAi: boolean;
-  provider: 'nashmi_gemini' | 'local_judge';
+  provider: 'nvidia' | 'nashmi_gemini' | 'local_judge';
   questionPrompt?: string;
 }
 
@@ -264,7 +267,7 @@ export async function judgeGameAnswers(params: JudgeAnswersParams): Promise<Judg
     throw new Error('افتح سؤالًا نشطًا داخل الغرفة أو اكتب السؤال/الإجابة المرجعية للتحكيم.');
   }
 
-  // Only the shared Nashmi engine may perform remote judging; otherwise use deterministic local rules.
+  // If the configured provider fails, use deterministic local rules.
   try {
     const submittedTeams = sanitizedTeams.filter((t) => t.answer.length > 0);
     if (!sharedNashmiConfigured()) throw new Error('Shared Nashmi not configured');
@@ -329,7 +332,7 @@ ${judgeTeams
       return {
         verdict: resolveTurnOwnerPriorityVerdict(merged),
         usedAi: true,
-        provider: 'nashmi_gemini',
+        provider: nvidiaConfigured() ? 'nvidia' : 'nashmi_gemini',
         questionPrompt: questionPrompt || undefined,
       };
     }

@@ -1,6 +1,7 @@
+import { nvidiaConfigured, nvidiaAssistant } from './nvidia';
 // Server-only, fixed destination. The secret is never bundled in Vite or sent to a browser.
 export function sharedNashmiConfigured(): boolean {
-  return Buffer.byteLength(process.env.NASHMI_SHARED_SECRET || '') >= 32;
+  return nvidiaConfigured() || Buffer.byteLength(process.env.NASHMI_SHARED_SECRET || '') >= 32;
 }
 
 export async function askSharedNashmi(params: {
@@ -14,6 +15,7 @@ export async function askSharedNashmi(params: {
   if (!params.message.trim() || params.message.length > 16000 || params.systemInstruction.length > 16000) {
     throw new Error('Assistant request is too large.');
   }
+  if (nvidiaConfigured()) return nvidiaAssistant(params);
   const response = await fetch('https://three0s-guai.onrender.com/api/bot/platform', {
     method: 'POST',
     redirect: 'error',

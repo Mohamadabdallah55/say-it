@@ -1,3 +1,4 @@
+import {nvidiaConfigured, nvidiaModel} from './nvidia';
 import crypto from 'node:crypto';
 import { ThinkingLevel, Type } from '@google/genai';
 import { PDFParse } from 'pdf-parse';
@@ -261,7 +262,7 @@ async function analyzeImageWithVisionModel(params: {
   });
 
   return {
-    extractedText: (payload.extractedText || '').replace(/\s+/g, ' ').trim(),
+    extractedText: (payload.extractedText || '').replace(/[^\S\n]+/g, ' ').trim(),
     visualCaption: (payload.visualCaption || '').trim() || `صورة من ${params.fileName}`,
     visualType: (payload.visualType || 'illustration').trim(),
     hasEducationalContent: payload.hasEducationalContent !== false,
@@ -453,6 +454,16 @@ function splitUnitsIntoChunks(units: CachedPageUnit[], maxChunkChars = 11500): s
  * Full multi-file batch extraction + PyMuPDF + Local Vision OCR/Image analysis + Deep comprehension.
  * Supports multiple PDFs and standalone PNG/JPG/WEBP images in one unified batch.
  */
+// Preserve page order while overlapping independent vision and comprehension calls.
+export async function mapLesson<T,U>(items:T[], task:(item:T,index:number)=>Promise<U>) {
+  const results:U[]=[];
+  const width=nvidiaConfigured()?3:1;
+  for(let i=0;i<items.length;i+=width) {
+    results.push(...await Promise.all(items.slice(i,i+width).map((item,j)=>task(item,i+j))));
+  }
+  return results;
+}
+
 export async function extractAndAnalyzeBatch(params: {
   files: UploadedBatchFile[];
   ageGroup?: AgeGroup;
@@ -496,10 +507,10 @@ export async function extractAndAnalyzeBatch(params: {
 
   const batchHashInput = perFileHashes
     .map((x) => `${x.file.fileName}:${x.hash}`)
-    .sort()
     .join('|');
-  const batchHash =
-    perFileHashes.length === 1
+  const batchHash = nvidiaConfigured()
+    ? crypto.createHash('sha256').update(JSON.stringify([nvidiaModel(),batchHashInput])).digest('hex')
+    : perFileHashes.length === 1
       ? perFileHashes[0].hash
       : crypto.createHash('sha256').update(batchHashInput).digest('hex');
 
@@ -509,6 +520,7 @@ export async function extractAndAnalyzeBatch(params: {
     existingCache &&
     existingReport &&
     existingReport.extractionMethod &&
+    !existingReport.warnings?.some(w=>w.startsWith('تعذّرت قراءة')) &&
     Array.isArray(existingReport.suggestedCategories) &&
     existingReport.suggestedCategories.every((c) => Boolean(c?.pageRange))
   ) {
@@ -518,7 +530,7 @@ export async function extractAndAnalyzeBatch(params: {
     };
   }
 
-  if (!pdfGeminiConfigured()) throw new Error('GEMINI_API_KEY غير مهيأ على خادم يمكن هاي.');
+  if (!pdfGeminiConfigured()) throw new Error('محرك الدروس غير مهيّأ على الخادم.');
   const hasVisionEngine = true;
 
   const clientRenderedByKey = new Map<string, string>();
@@ -526,7 +538,7 @@ export async function extractAndAnalyzeBatch(params: {
     if (cr?.imageBase64 && typeof cr.pageNumber === 'number') {
       const key = `${cr.fileName || ''}:${Math.round(cr.pageNumber)}`;
       clientRenderedByKey.set(key, cr.imageBase64);
-      clientRenderedByKey.set(`:${Math.round(cr.pageNumber)}`, cr.imageBase64);
+      if (files.length===1) clientRenderedByKey.set(`:${Math.round(cr.pageNumber)}`, cr.imageBase64);
     }
   }
 
@@ -538,37 +550,30 @@ export async function extractAndAnalyzeBatch(params: {
   let usedVisionAnywhere = false;
   let globalUnitNum = 1;
 
+  const images = perFileHashes.filter(item=>item.kind==='image');
+  const imageReads = await mapLesson(images,async ({file})=>{
+    const mime=inferImageMimeType(file.fileName,file.mimeType,file.buffer);
+    const imageDataUrl=`data:${mime};base64,${file.buffer.toString('base64')}`;
+    try {
+      const read=await analyzeImageWithVisionModel({imageDataUrl,fileName:file.fileName,pageNumber:1});
+      return {imageDataUrl,read};
+    } catch(error) {
+      if (images.length===files.length && images.length===1) throw error;
+      return {imageDataUrl,read:null};
+    }
+  });
+  let imageIndex=0;
   for (const item of perFileHashes) {
     const { file, kind, hash } = item;
 
     if (kind === 'image') {
-      const mime = inferImageMimeType(file.fileName, file.mimeType, file.buffer);
-      const dataUrl = `data:${mime};base64,${file.buffer.toString('base64')}`;
-      const unitNum = globalUnitNum++;
-      let extractedText = '';
-      let visualCaption = `صورة تعليمية: ${file.fileName}`;
-      let visualType = 'illustration';
-
-      if (hasVisionEngine) {
-        try {
-          const visionRes = await analyzeImageWithVisionModel({
-            imageDataUrl: dataUrl,
-            fileName: file.fileName,
-            pageNumber: 1,
-          });
-          extractedText = visionRes.extractedText;
-          visualCaption = visionRes.visualCaption;
-          visualType = visionRes.visualType;
-          usedVisionAnywhere = true;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          extraWarnings.push(`تعذر تحليل الصورة «${file.fileName}» بصريًا: ${msg}`);
-        }
-      } else {
-        throw new Error(
-          `تعذّر الاتصال بمحرك Gemini لتحليل الصورة «${file.fileName}». تحقق من إعداد Gemini على الخادم.`,
-        );
-      }
+      const {imageDataUrl:dataUrl,read}=imageReads[imageIndex++];
+      const unitNum=globalUnitNum++;
+      const extractedText=read?.extractedText || '';
+      const visualCaption=read?.visualCaption || `صورة تعليمية: ${file.fileName}`;
+      const visualType=read?.visualType || 'illustration';
+      if (extractedText) usedVisionAnywhere=true;
+      else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}». جرّب صورة أوضح.`);
 
       if (extractedText) {
         allUnits.push({
@@ -637,7 +642,7 @@ export async function extractAndAnalyzeBatch(params: {
           const globalPageForEmb = startGlobalForFile + emb.pageNumber - 1;
           let caption = `شكل توضيحي من ${file.fileName} (صفحة ${emb.pageNumber})`;
           let visualType = 'diagram';
-          if (hasVisionEngine && i < 6) {
+          if (hasVisionEngine && i < 14) {
             try {
               const vis = await analyzeImageWithVisionModel({
                 imageDataUrl: emb.imageBase64,
@@ -686,29 +691,26 @@ export async function extractAndAnalyzeBatch(params: {
       }
     }
 
+    const scans = Array.from(pageMap.entries()).filter(([,page]) =>
+      (page.isScanned || page.text.replace(/\s+/g,'').length<40) && page.imageBase64);
+    const reads = await mapLesson(scans,async ([pageNumber,page])=>{
+      try {
+        const result=await analyzeImageWithVisionModel({
+          imageDataUrl:page.imageBase64!,fileName:file.fileName,pageNumber,
+        });
+        return result.extractedText;
+      } catch { return ''; }
+    });
+    const ocrByPage=new Map(scans.map(([n],i)=>[n,reads[i]]));
+    const missed:number[]=[];
     let readableForFile = 0;
     for (let pNum = 1; pNum <= pdfTotalPages; pNum++) {
       const entry = pageMap.get(pNum);
-      let finalPageText = entry?.text || '';
-
-      // Run Vision OCR/analysis on scanned pages (or empty pages with rendered image)
-      if ((entry?.isScanned || finalPageText.replace(/\s+/g, '').length < 40) && entry?.imageBase64 && hasVisionEngine) {
-        try {
-          const ocr = await analyzeImageWithVisionModel({
-            imageDataUrl: entry.imageBase64,
-            fileName: file.fileName,
-            pageNumber: pNum,
-          });
-          if (ocr.extractedText) {
-            finalPageText = finalPageText
-              ? `${finalPageText}\n${ocr.extractedText}`
-              : ocr.extractedText;
-            usedVisionAnywhere = true;
-          }
-        } catch {
-          // Non-fatal: continue with remaining pages
-        }
-      }
+      const text = entry?.text.trim() || '';
+      const ocr = ocrByPage.get(pNum);
+      if (ocr) usedVisionAnywhere=true;
+      if (!ocr && (entry?.isScanned || text.replace(/\s+/g,'').length<40)) missed.push(pNum);
+      const finalPageText = ocr && text && !ocr.includes(text) ? text+'\n'+ocr : ocr || text;
 
       const unitNum = globalUnitNum++;
       if (finalPageText.trim().length > 0) {
@@ -723,6 +725,7 @@ export async function extractAndAnalyzeBatch(params: {
       }
     }
 
+    if (missed.length) extraWarnings.push(`تعذّرت قراءة صفحات من «${file.fileName}» (${missed.join('، ')}). راجع النص قبل التوليد أو ارفع هذه الصفحات كصور.`);
     sourceFiles.push({
       fileName: file.fileName,
       fileType: 'pdf',
@@ -750,7 +753,7 @@ export async function extractAndAnalyzeBatch(params: {
   const cleanChars = fullText.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, '').length;
   if (cleanChars < 40) {
     throw new Error(
-      'تعذّر استخراج نص كافٍ من الملفات المرفوعة. تأكد من أن الملفات تحتوي محتوى مقروءًا ومن توفر Gemini لقراءة الصفحات المصوّرة.',
+      extraWarnings.join(' ') || 'تعذّر استخراج نص كافٍ من الملفات المرفوعة. تأكد من أن الملفات تحتوي محتوى مقروءًا ومن توفر محرك الرؤية لقراءة الصفحات المصوّرة.',
     );
   }
 
@@ -763,16 +766,10 @@ export async function extractAndAnalyzeBatch(params: {
   let aggregatedReligious = false;
 
   if (needsChunkAnalysis) {
-    const chunkAnalyses = [];
-    for (let i = 0; i < chunks.length; i++) {
-      console.info(`[pdf-analysis] comprehension chunk ${i + 1}/${chunks.length}`);
-      const ca = await analyzeComprehensionChunk({
-        chunkText: chunks[i],
-        chunkIndex: i + 1,
-        totalChunks: chunks.length,
-        ageGroup,
-      });
-      chunkAnalyses.push(ca);
+    const chunkAnalyses = await mapLesson(chunks,(chunkText,i)=>analyzeComprehensionChunk({
+      chunkText,chunkIndex:i+1,totalChunks:chunks.length,ageGroup,
+    }));
+    for (const ca of chunkAnalyses) {
       aggregatedHypothetical.push(...ca.hypotheticalSections);
       if (ca.isReligiousContent) aggregatedReligious = true;
     }
@@ -871,6 +868,7 @@ ${representativeText}`;
   });
 
   const extractionMethod: PdfAnalysisReport['extractionMethod'] =
+    nvidiaConfigured() ? (usedVisionAnywhere ? 'nvidia_vision' : 'nvidia_text') :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
   const report: PdfAnalysisReport = {
