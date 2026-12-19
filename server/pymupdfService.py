@@ -149,6 +149,12 @@ def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
                 area_ratio = ((norm_ymax - norm_ymin) * (norm_xmax - norm_xmin)) / 1000000.0
                 if area_ratio < 0.025:
                     continue
+                # Full-page scans are OCR inputs, not standalone figures. Avoid
+                # decoding and retaining every page-sized image in long PDFs.
+                if area_ratio > 0.86 and is_scanned:
+                    continue
+                if len(raw_embedded) >= max_embedded_images * 3:
+                    continue
 
                 try:
                     extracted = doc.extract_image(xref)

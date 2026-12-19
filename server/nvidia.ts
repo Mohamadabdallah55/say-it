@@ -40,15 +40,15 @@ async function complete(system:string, content:string|Part[], json:boolean, toke
     ...(json ? {response_format:{type:'json_object'}} : {}),
   });
   if (Buffer.byteLength(body)>20_000_000) throw new Error('NVIDIA: حجم الصور كبير. قسّم الملف أو خفّض دقة الصور.');
-  for (let n=0;n<2;n++) {
+  for (let n=0;n<3;n++) {
     const res=await fetch(endpoint, {
       method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body,
     }).catch(()=>{throw new Error('NVIDIA: تعذر الاتصال بالمحرك. أعد المحاولة.');});
     if (!res.ok) {
       await res.body?.cancel();
-      if (n===0 && timeout>=30000 && [502,503,504].includes(res.status)) {
-        await new Promise(r=>setTimeout(r,500)); continue;
+      if (n<2 && timeout>=30000 && [502,503,504].includes(res.status)) {
+        await new Promise(r=>setTimeout(r,1000*(n+1))); continue;
       }
       const reason = res.status===429 ? 'بلغت الحصة المؤقتة. انتظر قليلًا.' :
         [401,403].includes(res.status) ? 'تحقق من صلاحية المفتاح على الخادم.' : 'تعذر إتمام الطلب.';
