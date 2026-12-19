@@ -1804,6 +1804,7 @@ export async function generateBoardFromPlan(params: {
 async function generateSingleReplacementQuestion(params: {
   sourceText: string;
   pages?: Array<{ num: number; text: string }>;
+  sourceUnits?: SourceUnitRef[];
   teamOrCatName: string;
   subtopic?: string;
   difficulty: Difficulty;
@@ -1897,6 +1898,7 @@ ${excerpt}`;
     extractPagesList(params.pages, params.sourceText),
     pantAllowed,
     params.visuals ?? [],
+    params.sourceUnits ?? [],
   ));
 }
 
@@ -2049,6 +2051,7 @@ export async function runDeckRegenerationAction(params: {
     const batch = await generateSingleReplacementQuestion({
       sourceText: sourceContext,
       pages: resolvedText.pages,
+      sourceUnits: resolvedText.sourceUnits,
       teamOrCatName: cat.name,
       subtopic: oldQ.subtopic || oldQ.sourceRef,
       difficulty: oldQ.difficulty,
