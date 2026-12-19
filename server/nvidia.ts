@@ -22,8 +22,8 @@ function collect(value:unknown, parts:Part[]) {
 let busy = 0;
 const queue:Array<()=>void> = [];
 async function limited<T>(task:()=>Promise<T>) {
-  if (busy >= 3) {
-    if (queue.length>=12) throw new Error('NVIDIA: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
+  if (busy >= 1) {
+    if (queue.length>=24) throw new Error('NVIDIA: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
     await new Promise<void>(resolve=>queue.push(resolve));
   } else busy++;
   try { return await task(); }
@@ -61,6 +61,44 @@ async function complete(system:string, content:string|Part[], json:boolean, toke
     return text.trim();
   }
   throw new Error('NVIDIA: رد غير مكتمل. جرّب دفعة أصغر.');
+}
+
+
+const documentParseEndpoint = 'https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-parse/parse';
+
+/** NVIDIA-hosted document parser for OCR/layout extraction from one PNG/JPEG page. */
+export async function nvidiaParseDocument(params: { imageDataUrl: string; fileName: string }): Promise<string> {
+  const key = process.env.NVIDIA_API_KEY?.trim();
+  if (!key) throw new Error('NVIDIA: المفتاح غير مهيأ على الخادم.');
+  const match = /^data:(image\\/(?:png|jpeg|jpg));base64,([A-Za-z0-9+/]+=*)$/i.exec(params.imageDataUrl.trim());
+  if (!match) throw new Error('NVIDIA Parser: يجب تحويل الصورة إلى PNG أو JPEG قبل القراءة.');
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const bytes = Buffer.from(match[2], 'base64');
+  if (!bytes.length) throw new Error('NVIDIA Parser: ملف الصورة فارغ.');
+  return limited(async () => {
+    let lastStatus = 0;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const form = new FormData();
+      form.append('document', new Blob([bytes], { type: mime }), params.fileName || 'page.png');
+      const response = await fetch(documentParseEndpoint, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000),
+        headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, body: form,
+      }).catch(() => { throw new Error('NVIDIA Parser: تعذر الاتصال بخدمة قراءة المستندات.'); });
+      if (response.ok) {
+        const result = await response.json().catch(() => null) as { content?: string; finish_reason?: string } | null;
+        if (typeof result?.content === 'string' && result.content.trim()) return result.content.trim();
+        throw new Error('NVIDIA Parser: أعادت خدمة قراءة المستند محتوى فارغًا.');
+      }
+      lastStatus = response.status;
+      const detail = await response.text().catch(() => '');
+      if (attempt < 4 && [429, 502, 503, 504].includes(response.status)) {
+        await new Promise(resolve => setTimeout(resolve, Math.min(15000, 1500 * (attempt + 1) ** 2)));
+        continue;
+      }
+      throw new Error('NVIDIA Parser: تعذر قراءة الصورة (' + response.status + ').' + (detail ? ' ' + detail.slice(0, 240) : ''));
+    }
+    throw new Error('NVIDIA Parser: خدمة القراءة غير متاحة مؤقتًا (' + lastStatus + ').');
+  });
 }
 
 export function nvidiaLesson({contents,config}:{contents:GenerateContentParameters['contents'];config:GenerateContentConfig}) {
