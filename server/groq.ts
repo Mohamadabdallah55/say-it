@@ -18,6 +18,29 @@ function collect(value:unknown, parts:Part[]) {
 // Serialize lesson requests to bound memory and avoid rate-limit bursts.
 let tail:Promise<unknown>=Promise.resolve();
 let queued=0;
+let lastRequestStartedAt=0;
+const MIN_REQUEST_GAP_MS=1000;
+
+function parseRetryDelaySeconds(value:string|null):number|undefined {
+  if (!value?.trim()) return undefined;
+  const raw=value.trim();
+  const numeric=Number(raw);
+  if (Number.isFinite(numeric) && numeric>=0) return numeric;
+  const duration=raw.match(/^(\d+(?:\.\d+)?)(ms|s|m)$/i);
+  if (duration) {
+    const amount=Number(duration[1]);
+    return duration[2].toLowerCase()==='ms' ? amount/1000 : duration[2].toLowerCase()==='m' ? amount*60 : amount;
+  }
+  const date=Date.parse(raw);
+  return Number.isFinite(date) ? Math.max(0,(date-Date.now())/1000) : undefined;
+}
+
+function retryDelayFromResponse(res:Response,attempt:number):number {
+  const values=['retry-after','x-ratelimit-reset-requests','x-ratelimit-reset-tokens']
+    .map(name=>parseRetryDelaySeconds(res.headers.get(name)))
+    .filter((value):value is number=>typeof value==='number' && Number.isFinite(value));
+  return values.length ? Math.max(...values) : 2**(attempt+1);
+}
 async function limited<T>(task:()=>Promise<T>):Promise<T> {
   if (queued>=12) throw new Error('Groq: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
   queued++;
@@ -41,6 +64,9 @@ export function groqLesson({contents,config}:{contents:GenerateContentParameters
     schema?'طابق المخطط: '+JSON.stringify(array?{type:'object',properties:{items:schema},required:['items']}:schema):'',
   ].join('\n');
   return limited(async()=>{
+    const gap=MIN_REQUEST_GAP_MS-(Date.now()-lastRequestStartedAt);
+    if (lastRequestStartedAt && gap>0) await new Promise(r=>setTimeout(r,gap));
+    lastRequestStartedAt=Date.now();
     const key=process.env.GROQ_API_KEY?.trim();
     if (!key) throw new Error('Groq: مفتاح GROQ_API_KEY غير مهيأ على الخادم.');
     const body=JSON.stringify({model:groqModel(),messages:[{role:'system',content:system},{role:'user',content:parts}],
@@ -55,15 +81,13 @@ export function groqLesson({contents,config}:{contents:GenerateContentParameters
       }); } catch { throw new Error('Groq: تعذر الاتصال بالخدمة أو انتهت المهلة.'); }
       if(!res.ok) {
         const status=res.status;
+        const retryDelaySec=retryDelayFromResponse(res,attempt);
         await res.body?.cancel();
-        const retryAfter = Number(res.headers.get('retry-after'));
-        if (status === 429 && (attempt === 2 || retryAfter > 30)) {
-          const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? 'بعد ' + Math.ceil(retryAfter) + ' ثانية' : 'لاحقًا';
-          throw new Error('Groq: بلغت حد الطلبات (429). أعد المحاولة ' + wait + '.');
+        if (status === 429 && (attempt === 2 || retryDelaySec > 60)) {
+          throw new Error('Groq: بلغت حد الطلبات (429). أعد المحاولة بعد ' + Math.ceil(retryDelaySec) + ' ثانية.');
         }
         if(attempt<2 && [429,502,503,504].includes(status)) {
-          const seconds=retryAfter||2**(attempt+1);
-          await new Promise(r=>setTimeout(r,Math.min(30000,Math.max(1000,seconds*1000))));
+          await new Promise(r=>setTimeout(r,Math.min(60000,Math.max(1000,retryDelaySec*1000))));
           continue;
         }
         throw new Error('Groq: فشل الطلب (HTTP '+status+'). '+([401,403].includes(status)?'تحقق من صلاحية المفتاح.':'أعد المحاولة لاحقًا.'));

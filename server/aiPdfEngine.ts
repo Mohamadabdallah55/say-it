@@ -1031,6 +1031,7 @@ ${excerpt}`;
     contextLabel: `توليد أسئلة الفئة ${params.categoryNumber} من ${params.totalCategories} (${params.categoryPlan.name})`,
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      maxOutputTokens: Math.min(4096, Math.max(2048, params.teamCount * tiersOrder.length * 600)),
       systemInstruction:
         'أنت خبير تربوي ومصمم أسئلة مسابقات عربية. ولّد جميع أسئلة هذه الفئة فقط بدقة عالية وتكافؤ تام بين الفرق المتنافسة وتوزيع ذكي على كافة زوايا وصفحات الفئة وتدرج معرفي واضح وادمج الأسئلة البصرية على الصور والمخططات المرفقة متى توفرت دون أي تكرار أو هلوسة.',
       responseMimeType: 'application/json',
@@ -1220,6 +1221,7 @@ ${excerpt}`;
     contextLabel: `التحقق الذاتي واستكمال ${params.missingSlots.length} خانة ناقصة`,
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      maxOutputTokens: Math.min(4096, Math.max(1200, params.missingSlots.length * 600)),
       systemInstruction:
         'أنت خبير وضع اختبارات تعليمية عربية. استكمل جميع الخانات الناقصة في المصفوفة بأسئلة جديدة وفريدة ومطابقة تمامًا للمستوى المطلوب والنص والصور المرفقة.',
       responseMimeType: 'application/json',
@@ -1852,6 +1854,7 @@ ${excerpt}`;
     contextLabel: `توليد سؤال بديل (${params.teamOrCatName})`,
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      maxOutputTokens: 1400,
       systemInstruction:
         'أنت خبير وضع اختبارات تعليمية عربية فائق الدقة. لا تخترع أي معلومة، ولا تكرر أي سؤال سابق، واربط السؤال باسم موضوعه الفرعي.',
       responseMimeType: 'application/json',
