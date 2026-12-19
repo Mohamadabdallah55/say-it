@@ -1,3 +1,4 @@
+import { AYAH_TEXT_CLASS } from './questionText';
 import { memo } from 'react';
 
 export const RELIGIOUS_EVIDENCE_CATEGORIES = new Set(['cat_islamic','cat_prophet_stories','cat_prophetic_biography','cat_who_sahabi','cat_rashidun','cat_hadith','cat_islamic_ordering','cat_islamic_letters','cat_juz_amma','cat_juz_tabarak','cat_rub_yasin','cat_quran_verse_meanings','cat_quran_media','cat_quran_reciter']);
@@ -11,7 +12,7 @@ export const ReligiousEvidence = memo(function ReligiousEvidence({ reference, sn
   const quranOnly = urls.length > 0 && urls.every(url => url.startsWith('https://quran.com/'));
   const renderText = (block: string, i: number) => {
     const isQuran = quranOnly || (blocks.length === urls.length && urls[i]?.startsWith('https://quran.com/')) || /﴿[^﴾]+﴾/.test(block);
-    return <p key={i} className={isQuran ? 'ayah !text-lg md:!text-xl !leading-relaxed whitespace-pre-wrap' : 'text-sm leading-relaxed whitespace-pre-wrap'}>{block}</p>;
+    return <p key={i} className={isQuran ? AYAH_TEXT_CLASS : 'text-sm leading-relaxed whitespace-pre-wrap'}>{block}</p>;
   };
   const compact = Boolean(quranOnly && snippet && snippet.length <= 120 && blocks.length <= 1);
   return (

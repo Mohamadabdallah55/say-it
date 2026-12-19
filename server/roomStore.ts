@@ -1,3 +1,5 @@
+import {afterBoard} from '../src/game/decider';
+import {pickDecider} from '../src/game/engine';
 import { validateCardSelections } from '../src/game/cardSettings';
 import { refreshChampionsLeagueMedia } from './imageQuestionBanks';
 import crypto from 'node:crypto';
@@ -574,7 +576,14 @@ class RoomManager {
       state: room,
     };
 
+    if(room.decider && !room.decider.unavailable && room.phase!=='FINAL' &&
+      ['APPLY_LIFELINE','SKIP_QUESTION','PARK_QUESTION','SWAP_BACKUP','REOPEN_CORRECTION','CORRECT_LAST_ANSWER','SELECT_TILE','UNDO_SCORE','ADJUST_SCORE'].includes(params.command)){
+      return {ok:false,error:'أكمل أسئلة الحسم بالترتيب.'};
+    }
     switch (params.command) {
+      case 'PICK_DECIDER':
+        result=pickDecider(room,String(payload.categoryId),typeof payload.step==='number'?payload.step:-1,actionId,now);
+        break;
       case 'SELECT_TILE':
         result = selectBoardTile(room, String(payload.questionId || payload.cardId || ''), actionId, now);
         break;
@@ -701,7 +710,8 @@ class RoomManager {
       return { ok: false, error: result.error };
     }
 
-    const recorded = recordPlayedCuratedQuestion(result.state);
+    const completed = ['AWARD_ROUND','SKIP_QUESTION'].includes(params.command) && !room.activeRound?.isCorrectionMode;
+    const recorded = recordPlayedCuratedQuestion(completed ? afterBoard(result.state) : result.state);
     const nextState = recorded.processedActionIds.includes(actionId) ? recorded : {
       ...recorded, processedActionIds: [...recorded.processedActionIds, actionId].slice(-200),
     };

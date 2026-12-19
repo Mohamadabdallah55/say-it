@@ -1,14 +1,14 @@
-import { KhattBrandArtwork } from './KhattBrandArtwork';
+import { PartySetup, PartyHeader, Option, Launch } from './PartyControls';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ArrowRight, Copy, Pencil, Plus, Users, X, Search, LockKeyhole, Trophy, Play, Check } from 'lucide-react';
+import {  Copy, Pencil, Plus, Users, X, Search, LockKeyhole, Trophy, Play, Check } from 'lucide-react';
 import { COLORS, DEFAULT_CONFIG, WORD_CATEGORIES, drawingAction, drawingView, startDrawing, type DrawingConfig, type DrawingGame, type DrawingView, type Point } from '../game/drawingImpostor';
 
 type RoomView = {code:string;player:number;host:boolean;names:string[];config:DrawingConfig;revision:number;hostPlayer?:number;online?:boolean[];game:DrawingView|null};
 type Session = {code:string;token:string};
-const panel='rounded-3xl border-2 border-[#251d36] bg-[#fffdf5] p-5 shadow-[0_4px_0_#251d36]';
+const panel='party-panel rounded-3xl border-2 border-[#251d36] bg-[#fffdf5] p-5 shadow-[0_4px_0_#251d36]';
 const btn='rounded-xl border-2 border-[#251d36] px-4 py-3 font-black shadow-[0_3px_0_#251d36] disabled:opacity-40 disabled:shadow-none';
 const yellow=btn+' bg-[#ffdf62]';
-const secondary=btn+' bg-white';
+const secondary=btn+' bg-white text-[#251d36]';
 const field='rounded-xl border-2 border-[#251d36] bg-white px-3 py-3 font-bold min-w-0 w-full';
 const SESSION_KEY='yh-drawing-session-v2';
 const LOCAL_KEY='yh-drawing-local-v2';
@@ -16,9 +16,6 @@ function saved<T>(key:string):T|null {try{return JSON.parse(sessionStorage.getIt
 function store(key:string,value:unknown){try{if(value===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify(value));}catch{}}
 class DrawingApiError extends Error {constructor(message:string,public status:number){super(message);}}
 const emptyNames=['اللاعب الأول','اللاعب الثاني','اللاعب الثالث'];
-function Option({selected,label,onClick}:{selected:boolean;label:string;onClick:()=>void}){
-  return <button type="button" aria-pressed={selected} className={btn+(selected?' bg-[#ffdf62]':' bg-[#fffdf5]')} onClick={onClick}>{label}</button>;
-}
 async function api(path:string,method='GET',body?:unknown,session?:Session){
   const res=await fetch('/api/drawing'+path,{signal:AbortSignal.timeout(12000),method,cache:'no-store',headers:{'Content-Type':'application/json',...(session?{'X-Drawing-Token':session.token}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
   const data=await res.json();
@@ -151,44 +148,92 @@ export function DrawingImpostor({onBack}:{onBack:()=>void}){
   }
   const invite=room?window.location.origin+'/?drawing=1&join='+encodeURIComponent(room.code):'';
   const share=async()=>{try{await navigator.clipboard.writeText(invite);setCopied(true);}catch{setCopied(false);setError('انسخ الرابط الظاهر يدويًا.');}};
-  return <div dir="rtl" className="khatt-game min-h-screen text-[#251d36] p-3 sm:p-6">
+  return <div dir="rtl" data-phase={view?.phase} className="party-game khatt-game min-h-screen text-[#251d36] p-3 sm:p-6">
     <main className={"khatt-main mx-auto space-y-5 "+(view?"khatt-playing":"max-w-5xl")}>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><span className="grid place-items-center rounded-2xl border-2 border-[#251d36] bg-[#ffdf62] w-14 h-14 shadow-[0_4px_0_#251d36]"><KhattBrandArtwork compact className="khatt-header-art"/></span><div><p className="text-xs font-bold">ساحة الألعاب</p><h1 className="font-black text-3xl sm:text-4xl">خط مشبوه</h1><p className="text-sm font-bold">خطّك بفضحك!</p></div></div>
-        <div className="flex gap-2"><button className={secondary} onClick={()=>setShowRules(v=>!v)}>كيف تلعب؟</button><button className={secondary} onClick={()=>{if((!view&&!room)||window.confirm('تغادر اللعبة الحالية؟'))onBack();}}><ArrowRight size={18}/></button></div>
-      </header>
+      <PartyHeader game="drawing" compact={!!view||waiting||restoring} rules={showRules} onRules={()=>setShowRules(v=>!v)}
+        onBack={()=>{if((!view&&!room)||window.confirm('تغادر اللعبة الحالية؟'))onBack();}}/>
       {showRules&&<section className={panel+' space-y-3'}><h2 className="font-black text-xl">طريقة اللعب</h2><p>من 3 إلى 10 لاعبين. الجميع يعرف الكلمة إلا لاعب واحد؛ في المموّه يستلم كلمة مشابهة ولا يعرف دوره.</p><p>ارسموا على نفس اللوحة. لكل لاعب لون وخط واحد متصل في كل دورة، بدون حروف أو أرقام مكتوبة. دورتان، والمضيف يقدر يضيف ثالثة.</p><p>ناقشوا الرسمة ثم صوّتوا بالسر. إذا اكتشفتم المختلف، عنده محاولة لتخمين الكلمة. إذا نجح أو لم يُكشف، يأخذ نقطتين؛ إذا فشل يأخذ كل لاعب آخر نقطة. عند التعادل، نعيد التصويت بين المتعادلين مرة واحدة. وإذا استمر التعادل يفوز المختلف.</p><p className="text-sm">الغرف الإلكترونية خاصة برمز دعوة فقط. النقاش بين أصحابك وجهًا لوجه؛ لا توجد دردشة عامة.</p></section>}
       {error&&<div role="alert" className="rounded-xl border-2 border-red-800 bg-red-50 px-4 py-3 font-bold text-red-900">{error}<button onClick={()=>setError('')} className="float-left" aria-label="إغلاق"><X size={18}/></button></div>}
       {restoring&&<section className={panel+' space-y-3'}><p role="status">جاري استعادة اتصال الغرفة…</p><button className={secondary} onClick={leave}>إلغاء الاستعادة</button></section>}
       {session&&!connected&&!restoring&&<p role="status" className="rounded-xl bg-amber-100 p-3 font-bold">انقطع الاتصال، نحاول استعادته تلقائيًا. لا تغلق الصفحة.</p>}
-      {!view&&!waiting&&!restoring&&<div className="grid gap-4 md:grid-cols-2">
-        <section className={panel+' space-y-4'}><h2 className="text-xl font-black">طريقة اللعب</h2><div className="grid grid-cols-2 gap-2"><Option selected={mode==='local'} label="جهاز واحد" onClick={()=>setMode('local')}/><Option selected={mode==='online'} label="أجهزة متعددة" onClick={()=>setMode('online')}/></div>
-          {mode==='local'?<><div className="flex items-center justify-between"><h3 className="font-black">اللاعبون ({names.length}/10)</h3><button className={secondary} disabled={names.length>=10} onClick={()=>setNames([...names,'اللاعب '+(names.length+1)])}><Plus size={16}/></button></div>
-          {names.map((n,i)=><div className="flex items-center gap-2" key={i}><span className="w-4 h-4 rounded-full shrink-0" style={{background:COLORS[i]}}/><input className={field} aria-label={'اسم اللاعب '+(i+1)} maxLength={24} value={n} onChange={e=>setNames(names.map((v,j)=>i===j?e.target.value:v))}/><button className={secondary} disabled={names.length<=3} aria-label="حذف لاعب" onClick={()=>setNames(names.filter((_,j)=>j!==i))}><X size={16}/></button></div>)}</>:<><div className="grid grid-cols-2 gap-2"><Option selected={onlineMode==='create'} label="غرفة خاصة" onClick={()=>setOnlineMode('create')}/><Option selected={onlineMode==='join'} label="انضم برمز" onClick={()=>setOnlineMode('join')}/></div><input className={field} placeholder="اسمك المستعار" maxLength={24} value={name} onChange={e=>setName(e.target.value)}/>{onlineMode==='join'&&<input className={field} placeholder="رمز الغرفة" dir="ltr" maxLength={10} value={joinCode} onChange={e=>setJoinCode(e.target.value.toUpperCase())}/>}<p className="text-sm font-bold">شارك الرمز فقط مع الأشخاص الذين تعرفهم.</p></>}
+      {!view&&!waiting&&!restoring&&<PartySetup title="اللاعبون" joining={mode==='online'&&onlineMode==='join'}>
+        <section className="party-box" key="players">
+
+          <div className="party-options">
+            <Option selected={mode==='local'} label="جهاز واحد" onClick={()=>setMode('local')}/>
+            <Option selected={mode==='online'} label="أجهزة متعددة" onClick={()=>setMode('online')}/>
+          </div>
+          {mode==='local'?<>
+            <h3>اللاعبون <small dir="ltr">{names.length} / 10</small></h3>
+            {names.map((n,i)=><div className="party-row" key={i}>
+              <span className="ink-number" style={{background:COLORS[i]}}>{i+1}</span>
+              <input className={field} aria-label={'اسم اللاعب '+(i+1)} maxLength={24} value={n} onChange={e=>setNames(names.map((v,j)=>i===j?e.target.value:v))}/>
+              <button disabled={names.length<=3} aria-label={'حذف لاعب '+(i+1)} onClick={()=>setNames(names.filter((_,j)=>j!==i))}><X size={16}/></button>
+            </div>)}
+            <button className="add-artist" disabled={names.length>=10} onClick={()=>{
+              let n=names.length+1;
+              while(names.some(name=>name.trim()==='اللاعب '+n)) n++;
+              setNames([...names,'اللاعب '+n]);
+            }}><Plus size={17}/> إضافة لاعب</button>
+            <p>مرّروا الجهاز بينكم. كل لاعب يرسم بلونه بخط واحد متصل.</p>
+          </>:<>
+            <div className="party-options">
+              <Option selected={onlineMode==='create'} label="غرفة خاصة" onClick={()=>setOnlineMode('create')}/>
+              <Option selected={onlineMode==='join'} label="انضم برمز" onClick={()=>setOnlineMode('join')}/>
+            </div>
+            <label>اسمك المستعار<input className={field} placeholder="اسمك المستعار" maxLength={24} value={name} onChange={e=>setName(e.target.value)}/></label>
+            {onlineMode==='join'&&<label>رمز الغرفة<input className={field} placeholder="رمز الغرفة" dir="ltr" maxLength={10} value={joinCode} onChange={e=>setJoinCode(e.target.value.toUpperCase())}/></label>}
+            <p>شارك الرمز فقط مع الأشخاص الذين تعرفهم.</p>
+          </>}
         </section>
-        {(mode==='local'||onlineMode==='create')&&<section className={panel+' space-y-4'}><h2 className="font-black text-xl">إعداد الجولة</h2><h3 className="font-black">عدد الجولات</h3><div className="grid grid-cols-3 gap-2">{[3,5,7].map(v=><Option key={v} selected={config.rounds===v} label={String(v)} onClick={()=>setConfig({...config,rounds:v})}/>)}</div>
-        <h3 className="font-black">خط مشبوه</h3><div className="grid grid-cols-2 gap-2"><Option selected={config.mode==='known'} label="يعرف نفسه" onClick={()=>setConfig({...config,mode:'known'})}/><Option selected={config.mode==='decoy'} label="مموّه" onClick={()=>setConfig({...config,mode:'decoy'})}/></div>
-        <p className="text-xs font-bold">{config.mode==='known'?'المختلف يرى رسالة سرية بدل الكلمة.':'المختلف يرى كلمة مشابهة ولا يعرف أنه مختلف.'}</p><h3 className="font-black">مؤقت النقاش</h3><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{[30,60,90,0].map(v=><Option key={v} selected={config.seconds===v} label={v?v+' ث':'بلا مؤقت'} onClick={()=>setConfig({...config,seconds:v})}/>)}</div>
-        <h3 className="font-black">أسلوب الرسم</h3><div className="grid grid-cols-2 gap-2"><Option selected={config.drawingStyle!=='blind'} label="كلاسيكي" onClick={()=>setConfig({...config,drawingStyle:'classic'})}/><Option selected={config.drawingStyle==='blind'} label="الرسم الأعمى" onClick={()=>setConfig({...config,drawingStyle:'blind'})}/></div><p className="text-xs font-bold">{config.drawingStyle==='blind'?'شاهد الرسمة لمدة 3 ثوانٍ قبل أن تختفي الخطوط السابقة أثناء رسمك.':'الرسمة السابقة ظاهرة لجميع اللاعبين.'}</p>
-        <h3 className="font-black">ملف الكلمات</h3><div className="grid grid-cols-2 gap-2">{WORD_CATEGORIES.map(c=><Option key={c.name} selected={config.category===c.name} label={c.name+" · "+c.count+" كلمة"} onClick={()=>setConfig({...config,category:c.name})}/>)}</div></section>}
-        <button className={yellow+' md:col-span-2 text-xl'} disabled={busy} onClick={start}>{busy?'جاري الاتصال…':mode==='local'?'ابدأ اللعبة':onlineMode==='create'?'أنشئ غرفة خاصة':'انضم للغرفة'}</button>
-      </div>}
+        {(mode==='local'||onlineMode==='create')&&<section className="party-box" key="settings">
+
+          <label>ملف الكلمات
+            <select value={config.category} onChange={e=>setConfig({...config,category:e.target.value})}>
+              {WORD_CATEGORIES.map(c=><option key={c.name} value={c.name}>{c.name} · {c.count} كلمة</option>)}
+            </select>
+          </label>
+          <div className="party-split">
+            <div><h3>الجولات</h3>
+              <div className="party-options">{[3,5,7].map(v=><Option key={v} selected={config.rounds===v} label={String(v)} onClick={()=>setConfig({...config,rounds:v})}/>)}</div>
+            </div>
+            <div><h3>مؤقت النقاش</h3>
+              <div className="party-options">{[30,60,90,0].map(v=><Option key={v} selected={config.seconds===v} label={v?v+' ث':'بلا مؤقت'} onClick={()=>setConfig({...config,seconds:v})}/>)}</div>
+            </div>
+          </div>
+          <h3>دور المختلف</h3>
+          <div className="party-options">
+            <Option selected={config.mode==='known'} label="يعرف نفسه" onClick={()=>setConfig({...config,mode:'known'})}/>
+            <Option selected={config.mode==='decoy'} label="مموّه" onClick={()=>setConfig({...config,mode:'decoy'})}/>
+          </div>
+          <p>{config.mode==='known'?'المختلف يرى رسالة سرية بدل الكلمة.':'المختلف يرى كلمة مشابهة ولا يعرف أنه مختلف.'}</p>
+          <h3>أسلوب الرسم</h3>
+          <div className="party-options">
+            <Option selected={config.drawingStyle!=='blind'} label="كلاسيكي" onClick={()=>setConfig({...config,drawingStyle:'classic'})}/>
+            <Option selected={config.drawingStyle==='blind'} label="الرسم الأعمى" onClick={()=>setConfig({...config,drawingStyle:'blind'})}/>
+          </div>
+          <p>{config.drawingStyle==='blind'?'تظهر الرسمة 3 ثوانٍ، ثم تختفي الخطوط السابقة أثناء رسمك.':'الرسمة السابقة ظاهرة لجميع اللاعبين.'}</p>
+        </section>}
+        <Launch summary={mode==='local'?names.length+' لاعبين · '+config.category:'من 3 إلى 10 لاعبين'}
+          disabled={busy} onClick={start}
+          label={busy?'جاري الاتصال…':mode==='local'?'ابدأ اللعبة':onlineMode==='create'?'أنشئ غرفة خاصة':'انضم للغرفة'}/>
+      </PartySetup>}
       {waiting&&room&&<section className={panel+' space-y-4'}><h2 className="text-2xl font-black">غرفة خاصة</h2><div className="bg-[#f5ecdc] rounded-xl p-4 text-center"><p>رمز الغرفة</p><strong dir="ltr" className="text-3xl tracking-widest">{room.code}</strong></div><input readOnly dir="ltr" className={field} value={invite}/><button className={secondary+' flex gap-2 items-center'} onClick={share}><Copy size={18}/>{copied?'تم النسخ':'انسخ رابط الدعوة'}</button><h3 className="font-black flex gap-2 items-center"><Users size={18}/> اللاعبون ({room.names.length}/10)</h3><div className="flex flex-wrap gap-2">{room.names.map((n,i)=><span key={i} className="rounded-xl border-2 px-3 py-2 font-bold" style={{borderColor:COLORS[i]}}>{n}{i===(room.hostPlayer??0)?' · المضيف':''}</span>)}</div>{room.host?<button disabled={busy||room.names.length<3} className={yellow+' w-full'} onClick={()=>action('start')}>ابدأ اللعبة (3 لاعبين على الأقل)</button>:<p>بانتظار المضيف لبدء اللعبة.</p>}<button className={secondary} onClick={leave}>مغادرة الغرفة</button></section>}
       {view&&<>
         {room&&host&&room.online&&['secret','draw','vote','guess'].includes(view.phase)&&<div className="flex flex-wrap gap-2">{view.names.map((n,i)=>!room.online?.[i]&&((view.phase==='secret'&&!view.ready.includes(i))||(view.phase==='draw'&&i===view.order[view.cursor%view.names.length])||(view.phase==='vote'&&!view.voted.includes(i))||(view.phase==='guess'&&i===view.outsider))?<button key={i} className={secondary} disabled={busy||!connected} onClick={()=>{if(window.confirm('تخطي دور '+n+' بسبب انقطاع الاتصال؟'))void action('skip_disconnected',i);}}>تخطي دور {n} (غير متصل)</button>:null)}</div>}
-        <div className="flex flex-wrap gap-2 justify-between font-black"><span className="rounded-xl bg-[#251d36] px-4 py-2 text-white">الجولة {view.round} / {view.config.rounds}</span><span className="rounded-xl border-2 border-[#251d36] px-4 py-2 bg-white">{view.config.category}</span></div>
-        {view.phase==='secret'&&<section className={panel+' khatt-private text-center space-y-4'}><h2 className="text-2xl font-black">{local?'مرّر الجهاز إلى '+view.names[player]:'بطاقتك السرية · '+view.names[player]}</h2>{view.ready.includes(player)?<p>بانتظار بقية اللاعبين ({view.ready.length}/{view.names.length})</p>:!secret?<><p>لا تخلي أي لاعب ثاني يشوف بطاقتك.</p><button className={yellow+' w-full'} onClick={()=>setSecret(true)}>اكشف بطاقتي</button></>:<><div className="khatt-secret-card p-8 text-3xl font-black"><span className="block text-sm mb-2"><LockKeyhole size={18} className="inline ml-2"/>بطاقة سرية</span>{view.clue}</div><button className={yellow+' w-full'} disabled={busy} onClick={()=>{setSecret(false);void action('ready');}}>فهمت، أخفِ البطاقة</button></>}<p className="text-sm font-bold">جاهزون: {view.ready.length} / {view.names.length}</p></section>}
-        {['draw','discussion','result','final'].includes(view.phase)&&<section className={panel+' space-y-3'}>
-          {view.phase==='draw'&&<div className="text-center"><p className="text-sm font-bold">دورة الرسم {Math.floor(view.cursor/view.names.length)+1} / {view.cycles}</p><h2 className="text-2xl font-black" style={{color:COLORS[view.order[view.cursor%view.names.length]]}}>دور {view.names[view.order[view.cursor%view.names.length]]}</h2><p>{blindTurn&&!blindHidden?'تأمل الرسمة الآن… ستختفي بعد 3 ثوانٍ.':canDraw?'ارسم خطًا واحدًا، وارفع إصبعك لإنهاء الدور.':'بانتظار اللاعب صاحب الدور.'}</p></div>}
+        <div className="party-round flex flex-wrap gap-2 justify-between font-black"><span className="rounded-xl bg-[#251d36] px-4 py-2 text-white">الجولة <bdi dir="ltr">{view.round} / {view.config.rounds}</bdi></span><span className="rounded-xl border-2 border-[#251d36] px-4 py-2 bg-white">{view.config.category}</span></div>
+        {view.phase==='secret'&&<section className={panel+' khatt-private text-center space-y-4'}><h2 className="text-2xl font-black">{local?'مرّر الجهاز إلى '+view.names[player]:'بطاقتك السرية · '+view.names[player]}</h2>{view.ready.includes(player)?<p>بانتظار بقية اللاعبين ({view.ready.length}/{view.names.length})</p>:!secret?<><div key={player} className="secret-seal"><LockKeyhole size={35}/></div><p>لا تخلي أي لاعب ثاني يشوف بطاقتك.</p><button className={yellow+' w-full'} onClick={()=>setSecret(true)}>اكشف بطاقتي</button></>:<><div className="khatt-secret-card p-8 text-3xl font-black"><span className="block text-sm mb-2"><LockKeyhole size={18} className="inline ml-2"/>بطاقة سرية</span>{view.clue}</div><button className={yellow+' w-full'} disabled={busy} onClick={()=>{setSecret(false);void action('ready');}}>فهمت، أخفِ البطاقة</button></>}<p className="text-sm font-bold"><progress className="party-progress" aria-label="عدد اللاعبين الجاهزين" value={view.ready.length} max={view.names.length}/>جاهزون <bdi dir="ltr">{view.ready.length} / {view.names.length}</bdi></p></section>}
+        {['draw','discussion','result','final'].includes(view.phase)&&<section className={panel+' drawing-desk space-y-3'}>
+          {view.phase==='draw'&&<div className="drawing-turn text-center" key={view.cursor}><p className="text-sm font-bold">دورة الرسم {Math.floor(view.cursor/view.names.length)+1} / {view.cycles}</p><h2 className="text-2xl font-black" style={{color:COLORS[view.order[view.cursor%view.names.length]]}}>دور {view.names[view.order[view.cursor%view.names.length]]}</h2><p>{blindTurn&&!blindHidden?'تأمل الرسمة الآن… ستختفي بعد 3 ثوانٍ.':canDraw?'ارسم خطًا واحدًا، وارفع إصبعك لإنهاء الدور.':'بانتظار اللاعب صاحب الدور.'}</p></div>}
           {local&&view.phase==='draw'&&!passDraw?<div className="khatt-pass"><Pencil size={44}/><h3>الهاتف بيد {view.names[player]}</h3><p>استلم الجهاز وارسم خطك.</p><button className={yellow} onClick={()=>setPassDraw(true)}>جاهز للرسم</button></div>:<div className="khatt-paper"><Board view={blindHidden?{...view,strokes:[]}:replay===null?view:{...view,strokes:view.strokes.slice(0,replay)}} enabled={canDraw} onStroke={points=>void action('stroke',points)}/></div>}
           {(view.phase==='result'||view.phase==='final')&&<div className="flex flex-wrap justify-center gap-2"><button className={secondary} onClick={()=>setReplay(0)}><Play size={16} className="inline ml-1"/>إعادة رسم الخطوط</button><button className={secondary} onClick={saveDrawing}>حفظ الرسمة</button>{replay!==null&&<button className={secondary} onClick={()=>setReplay(null)}>عرض الرسمة كاملة</button>}{replay!==null&&replay>0&&<p className="w-full text-center font-bold" style={{color:COLORS[view.strokes[replay-1]?.player??0]}}>خط {replay}: {view.names[view.strokes[replay-1]?.player??0]}</p>}</div>}
-          <div className="flex flex-wrap gap-2">{view.names.map((n,i)=><span key={i} className="flex items-center gap-1 text-xs font-bold"><span className="w-3 h-3 rounded-full" style={{background:COLORS[i]}}/>{n}</span>)}</div>
+          <div className="drawing-roster flex flex-wrap gap-2">{view.names.map((n,i)=><span key={i} data-active={view.phase==="draw" && i===view.order[view.cursor%view.names.length]} className="drawing-name flex items-center gap-1 text-xs font-bold"><span className="w-3 h-3 rounded-full" style={{background:COLORS[i]}}/>{n}</span>)}</div>
         </section>}
         {view.phase==='discussion'&&<section className={panel+' text-center space-y-3'}><h2 className="font-black text-2xl">مين صاحب الخط المشبوه؟</h2><p>ناقشوا الخطوط واتفقوا على مين مش عارف الكلمة.</p><div className="font-black text-4xl tabular-nums">{seconds===null?'بلا مؤقت':seconds+' ث'}</div>{host&&<div className="flex flex-wrap gap-2 justify-center">{view.cycles===2&&<button disabled={busy} className={secondary} onClick={()=>action('extra')}>أضف دورة ثالثة</button>}<button disabled={busy} className={yellow} onClick={()=>action('voting')}>ابدأ التصويت</button></div>}</section>}
-        {view.phase==='vote'&&<section className={panel+' khatt-vote space-y-3 text-center'}><Search size={34} className="mx-auto"/><h2 className="text-2xl font-black">{(view.votePass??1)>1?'جولة حسم التعادل':'التصويت السري'}</h2><p>{view.voted.length} / {view.names.length} صوّتوا</p>{view.voted.includes(player)?<p>بانتظار الأصوات الباقية.</p>:<><p className="font-bold">{local?'الهاتف بيد '+view.names[player]:'اختار صاحب الخط المشبوه'}</p>{local&&!secret?<button className={yellow+' w-full'} onClick={()=>setSecret(true)}>أنا جاهز للتصويت</button>:<><div className="grid gap-2">{view.names.map((n,i)=>i!==player&&(!view.voteCandidates||view.voteCandidates.includes(i))&&<button key={i} disabled={busy} aria-pressed={selectedVote===i} className={secondary+' khatt-vote-option'} onClick={()=>setSelectedVote(i)}><span className="w-4 h-4 rounded-full" style={{background:COLORS[i]}}/>{n}{selectedVote===i&&<Check size={20} className="mr-auto"/>}</button>)}</div><button disabled={busy||selectedVote===null||!connected} className={yellow+' w-full'} onClick={()=>{if(selectedVote!==null){setSecret(false);void action('vote',selectedVote);}}}>تأكيد التصويت</button></>}</>}</section>}
+        {view.phase==='vote'&&<section className={panel+' khatt-vote space-y-3 text-center'}><Search size={34} className="mx-auto"/><h2 className="text-2xl font-black">{(view.votePass??1)>1?'جولة حسم التعادل':'التصويت السري'}</h2><p><bdi dir="ltr">{view.voted.length} / {view.names.length}</bdi> صوّتوا</p>{view.voted.includes(player)?<p>بانتظار الأصوات الباقية.</p>:<><p className="font-bold">{local?'الهاتف بيد '+view.names[player]:'اختار صاحب الخط المشبوه'}</p>{local&&!secret?<button className={yellow+' w-full'} onClick={()=>setSecret(true)}>أنا جاهز للتصويت</button>:<><div className="grid gap-2">{view.names.map((n,i)=>i!==player&&(!view.voteCandidates||view.voteCandidates.includes(i))&&<button key={i} disabled={busy} aria-pressed={selectedVote===i} className={secondary+' khatt-vote-option'} onClick={()=>setSelectedVote(i)}><span className="w-4 h-4 rounded-full" style={{background:COLORS[i]}}/>{n}{selectedVote===i&&<Check size={20} className="mr-auto"/>}</button>)}</div><button disabled={busy||selectedVote===null||!connected} className={yellow+' w-full'} onClick={()=>{if(selectedVote!==null){setSecret(false);void action('vote',selectedVote);}}}>تأكيد التصويت</button></>}</>}</section>}
         {view.phase==='guess'&&<section className={panel+' space-y-3 text-center'}><h2 className="font-black text-2xl">انكشف {view.names[view.outsider!]}</h2><p>فرصتك الأخيرة: خمن الكلمة الحقيقية.</p>{player===view.outsider?<><input className={field} value={guess} onChange={e=>setGuess(e.target.value)} placeholder="الكلمة الحقيقية" maxLength={100}/><button className={yellow} disabled={busy||!guess.trim()} onClick={()=>action('guess',guess)}>اعتمد التخمين</button><button className={secondary+' mr-2'} disabled={busy} onClick={()=>action('guess','')}>ما بعرف</button></>:<p>بانتظار تخمين اللاعب المختلف.</p>}</section>}
-        {(view.phase==='result'||view.phase==='final')&&<section className={panel+' text-center space-y-4'}><h2 className="font-black text-3xl">{view.phase==='final'?'انتهت المباراة':view.winner==='outsider'?'صاحب الخط المشبوه فاز!':'كشفتوا المختلف!'}</h2><p>الكلمة: <strong>{view.word}</strong> · المختلف: <strong>{view.names[view.outsider!]}</strong></p>{view.decoy&&<p>الكلمة المموّهة: {view.decoy}</p>}{view.accused===null?<p>تعادل في التصويت.</p>:<p>اختيار المجموعة: {view.names[view.accused]}</p>}{view.guessed&&<p>التخمين الأخير: {view.guessed}</p>}<Trophy size={40} className="mx-auto text-[#9b680b]"/><h3 className="font-black">النتائج</h3>{view.votes&&<div className="khatt-vote-counts">{view.names.map((n,i)=><div key={i} className="flex justify-between"><span>{n}</span><b>{Object.values(view.votes??{}).filter(v=>v===i).length} صوت</b></div>)}</div>}{view.names.map((n,i)=>({n,i,score:view.scores[i]})).sort((a,b)=>b.score-a.score).map(t=><div key={t.i} className="flex justify-between border-b border-[#251d36]/20 py-2 font-bold"><span style={{color:COLORS[t.i]}}>{t.n}</span><span>{t.score} نقطة</span></div>)}{view.phase==='result'&&host&&<button disabled={busy} className={yellow+' w-full'} onClick={()=>action('next')}>{view.round===view.config.rounds?'النتيجة النهائية':'الجولة التالية'}</button>}{view.phase==='final'&&<button className={yellow+' w-full'} onClick={leave}>لعبة جديدة</button>}</section>}
-        <button className={secondary} onClick={()=>{if(window.confirm('إنهاء اللعبة على هذا الجهاز؟'))leave();}}>مغادرة اللعبة</button>
+        {(view.phase==='result'||view.phase==='final')&&<section className={panel+' text-center space-y-4'}><h2 className="font-black text-3xl">{view.phase==='final'?'انتهت المباراة':view.winner==='outsider'?'صاحب الخط المشبوه فاز!':'كشفتوا المختلف!'}</h2><p>الكلمة: <strong>{view.word}</strong> · المختلف: <strong>{view.names[view.outsider!]}</strong></p>{view.decoy&&<p>الكلمة المموّهة: {view.decoy}</p>}{view.accused===null?<p>تعادل في التصويت.</p>:<p>اختيار المجموعة: {view.names[view.accused]}</p>}{view.guessed&&<p>التخمين الأخير: {view.guessed}</p>}<Trophy size={40} className="mx-auto text-[#9b680b]"/><h3 className="font-black">النتائج</h3>{view.votes&&<div className="khatt-vote-counts">{view.names.map((n,i)=><div key={i} className="flex justify-between"><span>{n}</span><b>{Object.values(view.votes??{}).filter(v=>v===i).length} صوت</b></div>)}</div>}{view.names.map((n,i)=>({n,i,score:view.scores[i]})).sort((a,b)=>b.score-a.score).map((t,_,ranking)=><div key={t.i} style={{animationDelay:_*55+"ms"}} className="party-rank" data-leading={t.score===ranking[0].score}><span>{ranking.findIndex(row=>row.score===t.score)+1}</span><b style={{color:COLORS[t.i]}}>{t.n}</b><strong>{t.score} نقطة</strong></div>)}{view.phase==='result'&&host&&<button disabled={busy} className={yellow+' w-full'} onClick={()=>action('next')}>{view.round===view.config.rounds?'النتيجة النهائية':'الجولة التالية'}</button>}{view.phase==='final'&&<button className={yellow+' w-full'} onClick={leave}>لعبة جديدة</button>}</section>}
+        <button className={secondary+' party-leave'} onClick={()=>{if(window.confirm('إنهاء اللعبة على هذا الجهاز؟'))leave();}}>مغادرة اللعبة</button>
       </>}
     </main>
   </div>;

@@ -1,8 +1,11 @@
+import {Signal} from './Signal';
+import {Decider} from './Decider';
+import {MatchShow,MatchReport} from './MatchShow';
 import { FocusClip } from './arena/FocusClip';
 import { NostalgiaShortClip } from './arena/NostalgiaShortClip';
 import { ReversedWordPlayer } from './arena/ReversedWordPlayer';
 import { ReligiousEvidence, RELIGIOUS_EVIDENCE_CATEGORIES } from './arena/ReligiousEvidence';
-import { isAyahText, renderMixedAyah, renderGeometryText } from './arena/questionText';
+import { AYAH_TEXT_CLASS, isAyahText, renderMixedAyah, renderGeometryText } from './arena/questionText';
 import { FullscreenButton } from './arena/FullscreenButton';
 import { LoadingScreen } from './LoadingScreen';
 import { ClasicoVideoPlayer } from './ClasicoVideoPlayer';
@@ -377,6 +380,7 @@ export function GameArena({
 
   // No periodic updates on an idle board. Only schedule a tick for a visible
   // running clock, memory preview or a short-lived award/commentary effect.
+  const callDeadline=state?.activeRound?.callEndsAt;
   const timerRunning = Boolean(state?.timer.running);
   const memoryDeadline = !roundMeta?.videoUrl && roundMeta?.memoryStage === 'MEMORIZE' &&
     state?.phase !== 'REVEAL' && state?.phase !== 'AWARD' && state?.phase !== 'FINAL'
@@ -409,13 +413,13 @@ export function GameArena({
       if (document.hidden) return;
       const now = Date.now();
       setNowMs(now);
-      const delay = nextArenaClockDelay(now, timerRunning, memoryDeadline, awardAt, commentaryAt);
+      const delay = nextArenaClockDelay(now, timerRunning || Boolean(callDeadline && now<callDeadline), memoryDeadline, awardAt, commentaryAt);
       if (delay !== null) timeout = setTimeout(schedule, delay);
     };
     schedule();
     document.addEventListener('visibilitychange', schedule);
     return () => { clear(); document.removeEventListener('visibilitychange', schedule); };
-  }, [timerRunning, memoryDeadline, awardAt, commentaryAt]);
+  }, [timerRunning, memoryDeadline, awardAt, commentaryAt, callDeadline]);
 
   const isSilentActingRound = roundMeta?.categoryId === SILENT_ACTING_CATEGORY.id;
 
@@ -617,7 +621,8 @@ export function GameArena({
   }
 
   const animateRound = !state.settings.reducedMotion && !prefersReducedMotion && !smallScreen;
-  const answerTeams = roundMeta?.activeLifeline === 'silence' ? state.teams.filter(t => t.id === roundMeta.ownerTeamId) : [...state.teams.slice(state.currentTurnTeamIndex), ...state.teams.slice(0, state.currentTurnTeamIndex)];
+  const orderedTeams = roundMeta?.activeLifeline === 'silence' ? state.teams.filter(t => t.id === roundMeta.ownerTeamId) : [...state.teams.slice(state.currentTurnTeamIndex), ...state.teams.slice(0, state.currentTurnTeamIndex)];
+  const answerTeams = orderedTeams.filter(t=>!state.decider||state.decider.teamIds.includes(t.id));
   const currentTeam = state.teams[state.currentTurnTeamIndex] ?? state.teams[0];
   const cardTeam = state.teams.find(t => t.id === roundMeta?.ownerTeamId) ?? currentTeam;
   const allowedCards = cardsForTeam(state.settings, cardTeam.id);
@@ -694,7 +699,7 @@ export function GameArena({
 
   return (
     <div
-      data-match={state.phase !== 'FINAL'} data-teams={state.teams.length}
+      data-card={state.activeRound?.activeLifeline} data-match={state.phase !== 'FINAL'} data-teams={state.teams.length}
       data-scoring={showScoreMoment}
       style={{ '--east': state.teams[0]?.color, '--west': state.teams[1]?.color } as CSSProperties}
       data-role={role} data-phase={state.phase} data-question-scene={Boolean(roundMeta && ['QUESTION_READY','PLAYING','TIME_UP','REVEAL'].includes(state.phase))}
@@ -703,6 +708,8 @@ export function GameArena({
       }`}
     >
       <FullscreenButton onError={setCommandError} />
+      {animateRound && state.phase === 'BOARD' && <Signal tint={currentTeam?.color}/>}
+      <MatchShow state={state} scoring={showScoreMoment}/>
       {/* Subtle decorative golden halftone silhouettes matching reference stage */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden opacity-25 select-none">
         <span className="absolute top-[14%] left-[4%] flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#B9921F] bg-[#E8C138]/40 font-display font-black text-xl text-[#9C7610] -rotate-12">؟</span>
@@ -713,7 +720,7 @@ export function GameArena({
 
       <div className="arena-layout relative z-10">
         {/* MAIN STAGE */}
-        <div className="arena-main space-y-3">
+        <div className="arena-main space-y-3" data-decider={!!state.decider}>
           {showScoreMoment && (
             <div className="yh-score-show" key={scorePlaybackAt} role="status" aria-label={scoreScenes.map(({team,change})=>team.name+' '+(change>0?'+':'')+change+' نقطة').join('، ')} style={{'--score-duration':scoreDuration(scoreScenes.length)+'ms'} as CSSProperties}>
               <div className="yh-score-veil" aria-hidden="true"/>
@@ -760,7 +767,10 @@ export function GameArena({
           )}
 
           {/* PHASE: BOARD */}
-          {state.phase === 'BOARD' && !showScoreMoment && (
+          {state.decider && !showScoreMoment && state.phase==='BOARD' &&
+            <Decider key={state.decider.step} state={state} pick={(categoryId,step)=>sendCommand('PICK_DECIDER',{categoryId,step})}/>}
+          {state.decider && state.activeRound && <div className="decider-label">الحسم · السؤال {state.decider.step+1} من 3 · {state.activeRound.basePoints} نقطة</div>}
+          {state.phase === 'BOARD' && !state.decider && !showScoreMoment && (
             <section className="board-stage" aria-labelledby="board-title">
               <div className="board-heading">
                 <div className="board-heading-title">
@@ -833,7 +843,19 @@ export function GameArena({
                                   data-used={tile.used}
                                   title={playedBy.length ? 'لعبها ' + playedBy.map(team => team.name).join('، ') : undefined}
                                   aria-label={title + ' · ' + tile.points + ' نقطة' + (tile.used ? ' · مستهلك' : '')}
-                                  onClick={() => {
+                                  onClick={(e) => {
+                                    if(animateRound && !commandPending.current){
+                                      const rect=e.currentTarget.getBoundingClientRect();
+                                      const zoom=document.createElement('div');
+                                      zoom.className='tile-flight';
+                                      zoom.textContent=String(tile.points);
+                                      zoom.setAttribute('aria-hidden','true');
+                                      Object.assign(zoom.style,{width:rect.width+'px',height:rect.height+'px',left:rect.left+'px',top:rect.top+'px'});
+                                      (document.fullscreenElement||document.body).append(zoom);
+                                      const dx=innerWidth/2-rect.left-rect.width/2,dy=innerHeight/2-rect.top-rect.height/2;
+                                      zoom.animate([{opacity:1,transform:'none'},{opacity:.94,offset:.64,transform:'translate('+dx+'px,'+dy+'px) scale(1.7)'},{opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(2.5)'}],
+                                        {duration:390,easing:'cubic-bezier(.2,.75,.25,1)'}).finished.finally(()=>zoom.remove());
+                                    }
                                     soundFX.playSelect();
                                     sendCommand('SELECT_TILE', { questionId: tile.questionId });
                                   }}
@@ -1410,6 +1432,8 @@ export function GameArena({
                     />
                   )}
 
+                  {state.activeRound?.callEndsAt && state.activeRound.callEndsAt>nowMs && ['PLAYING','QUESTION_READY'].includes(state.phase) &&
+                    <div className="call-clock">ألو · {Math.ceil((state.activeRound.callEndsAt-nowMs)/1000)} ث</div>}
                   {/* Revealed Hint Banner (only shown when requested) */}
                   {roundMeta.hintRevealed && (
                     <div className="bg-[#FFF2CD] border-2 border-[#1F112E] rounded-2xl px-4 py-3 flex items-center justify-center gap-2.5 font-bold text-sm text-[#1F112E]">
@@ -1471,13 +1495,13 @@ export function GameArena({
                         </div>
                       )}
                       <p
-                        className={isAnswerAyah && !roundMeta.answer.includes('﴿') ? 'ayah' : 'font-display font-black'}
+                        className={isAnswerAyah ? AYAH_TEXT_CLASS : 'font-display font-black'}
                         lang={isEnglishRound ? 'en' : 'ar'}
                         dir={isEnglishRound ? 'ltr' : 'rtl'}
                         data-grammar={isGrammarRound || undefined}
-                        data-multiline={roundMeta.answer.includes('\n') ? true : undefined}
+                        data-multiline={!isAnswerAyah && roundMeta.answer.includes('\n') ? true : undefined}
                       >
-                        {isGeometryRound ? renderGeometryText(roundMeta.answer) : isAnswerAyah && roundMeta.answer.includes('﴿') ? renderMixedAyah(roundMeta.answer) : roundMeta.answer}
+                        {isGeometryRound ? renderGeometryText(roundMeta.answer) : roundMeta.answer}
                       </p>
                       {Boolean(alternatePlurals?.length) && (
                         <p className="font-bold text-sm md:text-base">
@@ -1645,7 +1669,7 @@ export function GameArena({
                   {isHost && state.phase !== 'REVEAL' && !isMemorizeStage && (
                     <div className="round-question-actions flex flex-col items-center gap-3 pt-1">
                       {/* In-Question Cards: شنّص (swap_question) & ألو (hint) */}
-                      {state.settings.lifelinesEnabled &&
+                      {!state.decider && state.settings.lifelinesEnabled &&
                         currentTeam &&
                         (['swap_question', 'hint'] as LifelineType[]).some(
                           (k) => !allowedCards || allowedCards.includes(k),
@@ -1668,7 +1692,7 @@ export function GameArena({
                                     soundFX.playSurprise();
                                     sendCommand('APPLY_LIFELINE', { lifeline: 'swap_question' });
                                   }}
-                                  className="game-btn-3d bg-white hover:bg-[#FFF9E9] text-[#1F112E] border-2 border-[#1F112E] rounded-2xl px-4 py-2 font-display font-black text-sm shadow-[0_3px_0_#1F112E] flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                  className="game-btn-3d bg-transparent hover:bg-white/10 text-[#fff8ec] border border-white/30 rounded-2xl px-4 py-2 font-display font-black text-sm flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                 >
                                   <PowerCardIcon card="swap_question" small />
                                   <span>شنّص (بدّل السؤال)</span>
@@ -1687,7 +1711,7 @@ export function GameArena({
                                     soundFX.playSurprise();
                                     sendCommand('APPLY_LIFELINE', { lifeline: 'hint' });
                                   }}
-                                  className="game-btn-3d bg-white hover:bg-[#FFF9E9] text-[#1F112E] border-2 border-[#1F112E] rounded-2xl px-4 py-2 font-display font-black text-sm shadow-[0_3px_0_#1F112E] flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                  className="game-btn-3d bg-transparent hover:bg-white/10 text-[#fff8ec] border border-white/30 rounded-2xl px-4 py-2 font-display font-black text-sm flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                 >
                                   <PowerCardIcon card="hint" small />
                                   <span>ألو (مساعدة)</span>
@@ -1879,7 +1903,7 @@ export function GameArena({
           {state.phase === 'FINAL' && (
             <section className="final-results" aria-labelledby="final-title">
               <header className="final-results-header">
-                <span className="final-cup" aria-hidden="true">🏆</span>
+                <span className="final-cup" aria-hidden="true"><Trophy size={42}/></span>
                 <h1 id="final-title">انتهت اللعبة!</h1>
               </header>
               {sortedStandings.filter(t=>t.score===sortedStandings[0]?.score).map(team=>(
@@ -1900,6 +1924,7 @@ export function GameArena({
                   ))}
                 </ol>
               )}
+              <MatchReport state={state}/>
               {isHost && <div className="final-actions">
                 <button type="button" onClick={onExitToHome} className="final-home-btn">العودة إلى الرئيسية</button>
                 <button type="button" onClick={onNewGame} className="final-replay-btn"><RotateCcw size={15}/> مباراة جديدة</button>
@@ -1970,6 +1995,7 @@ export function GameArena({
                           )
                         )}
 
+                        {!state.decider && (
                         <button
                           type="button"
                           onClick={() => sendCommand('SKIP_QUESTION')}
@@ -1978,8 +2004,8 @@ export function GameArena({
                           <SkipForward className="w-3.5 h-3.5 text-[#F05B63]" />
                           <span>تخطي</span>
                         </button>
-
-                        {!roundMeta.isCorrectionMode && (
+                        )}
+                        {!state.decider && !roundMeta.isCorrectionMode && (
                           <button
                             type="button"
                             onClick={() => sendCommand('PARK_QUESTION')}
@@ -2019,7 +2045,7 @@ export function GameArena({
                       <div className="text-center font-display font-black text-sm md:text-base text-[#1F112E] truncate mb-1.5">
                         {team.name}
                       </div>
-                      <div className="rail-score-controls flex items-center justify-center gap-3">
+                      <div className="rail-score-controls flex items-center justify-center gap-3" data-locked={Boolean(state.decider)}>
                         {isHost ? (
                           <button
                             type="button"
@@ -2086,7 +2112,7 @@ export function GameArena({
                 <div className="flex items-center gap-1.5 pb-1">
                   <button
                     type="button"
-                    onClick={() => sendCommand('UNDO_SCORE')}
+                    hidden={Boolean(state.decider)} onClick={() => sendCommand('UNDO_SCORE')}
                     title="تراجع عن آخر نقطة"
                     aria-label="تراجع عن آخر تعديل"
                     className="w-8 h-8 rounded-xl border-2 border-[#1F112E]/30 hover:border-[#1F112E] bg-white flex items-center justify-center text-[#1F112E] cursor-pointer"
@@ -2264,6 +2290,7 @@ export function GameArena({
                   <h4 className="font-display font-black text-base text-[#7042A1]">
                     شاشة البروجكتر (بدون إجابات)
                   </h4>
+                  <a target="_blank" rel="noopener noreferrer" className="block underline" href={shareBundle.projectorUrl}>افتح شاشة التلفزيون</a>
                   <img src={shareBundle.projectorQr} alt="Projector QR" className="mx-auto w-36 h-36" />
                   <input
                     readOnly

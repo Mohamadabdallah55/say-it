@@ -915,7 +915,7 @@
   pointer-events: none;
 }
 
-.lobby-bottom-shell > div {
+.lobby-dock > * {
   pointer-events: auto;
 }
 
@@ -977,10 +977,6 @@
   .lobby-flat-info { width:44px; height:44px; }
   .lobby-flat-count { white-space:normal; text-align:center; padding:3px 4px; font-size:10px; }
   .lobby-bottom-shell { padding-bottom:max(5px,env(safe-area-inset-bottom)); }
-  .lobby-dock { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:7px; gap:6px; }
-  .lobby-dock > div { min-width:0; gap:6px; }
-  .lobby-dock > div > button { padding-inline:7px; gap:4px; font-size:.78rem; min-height:44px; }
-  .lobby-dock > button { min-width:0; padding-inline:10px; font-size:.88rem; min-height:44px; }
   .lobby-selected-drawer { max-height:min(55dvh,360px); overflow-y:auto; width:min(calc(100vw - 42px),360px); }
   .arena-stage { padding:8px; }
   .arena-stage .arena-layout { gap:10px; }
@@ -1830,7 +1826,7 @@
 .final-home-btn {background:linear-gradient(#53385f,#2d1c3e);color:#fff5e8;border:2px solid #24172f;border-radius:15px;padding:13px 16px;box-shadow:0 5px #24172f;font-size:clamp(17px,1.6vw,23px);font-weight:950;cursor:pointer;}
 .final-home-btn:active {transform:translateY(3px);box-shadow:0 2px #24172f;}
 .final-replay-btn {justify-self:center;display:flex;align-items:center;gap:6px;color:#38234c;font-size:.8rem;font-weight:850;padding:7px 10px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;}
-.final-results,.final-results * {animation:none!important;}
+.reduced-motion .final-results * {animation:none!important;}
 .final-actions button:focus-visible {outline:3px solid #7046a1;outline-offset:4px;}
 @media(max-width:600px){.arena-stage[data-phase="FINAL"] .arena-layout{min-height:calc(100svh - 16px);}.final-results{gap:17px;padding:15px 8px;}.final-champion{min-height:135px;}.final-other-teams li{padding:9px 12px;gap:8px;}.final-results-header{margin-bottom:3px;}}
 

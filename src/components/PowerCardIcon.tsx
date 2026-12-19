@@ -1,8 +1,9 @@
+import { useId } from 'react';
 import type { LifelineType } from '../game/types';
 import { LIFELINE_CARD_ART } from '../utils/gameAssets';
 
 export function PowerCardIcon({ card, small = false }: { card: LifelineType; small?: boolean }) {
-  // Keep the existing Shannes artwork and the other unsupported card assets.
+  if (card === 'swap_question') return <SwapIcon small={small} />;
   if (!['double_points', 'pit', 'two_answers', 'silence', 'hint', 'show_cards'].includes(card)) {
     return (
       <img
@@ -59,6 +60,33 @@ export function PowerCardIcon({ card, small = false }: { card: LifelineType; sma
         <path d="M19 32l5 4 7-10" stroke="#6caa96" strokeWidth="2.5"/>
         <path d="M39 25l5 6m0-7l-5 8" stroke="#fff3d8" strokeWidth="2"/>
       </>}
+    </svg>
+  );
+}
+
+// Clip the cream rectangle at the original illustration's outline, keeping
+// the white teeth and highlights intact in both the lobby and the round.
+function SwapIcon({small}: {small:boolean}) {
+  const outline = useId();
+  return (
+    <svg viewBox="29 6 197 194" aria-hidden="true"
+      className={small ? 'h-7 w-7 shrink-0' : 'h-14 w-14 max-w-full select-none'}>
+      <defs>
+        <clipPath id={outline}>
+          <path fillRule="evenodd" clipRule="evenodd" d="
+            M50 117 Q42 116 45 102 Q45 96 51 93
+            C57 60 85 35 117 35 C152 34 177 56 185 88
+            C215 87 233 98 213 119 Q200 136 163 147 Q151 154 149 164
+            L149 180 Q149 199 128 199 L112 199 Q90 198 90 180
+            L90 160 C58 162 31 159 33 143 Q34 132 54 119 Z
+            M180 122 Q185 113 185 103 Q208 101 180 122 Z
+            M58 130 Q38 143 66 143 Z
+            M158 32 L161 16 C164 4 181 10 178 22 L173 37 Q170 44 162 40 Q157 38 158 32 Z
+            M180 44 L197 23 C204 16 216 28 209 36 L191 54 C183 60 176 52 180 44 Z
+            M195 62 L219 56 Q222 56 222 60 L222 74 L198 76 C190 77 188 65 195 62 Z"/>
+        </clipPath>
+      </defs>
+      <image href={LIFELINE_CARD_ART.swap_question} width="274" height="200" clipPath={`url(#${outline})`}/>
     </svg>
   );
 }

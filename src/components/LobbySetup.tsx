@@ -1,3 +1,5 @@
+import {Signal} from './Signal';
+import {readCup,palette} from '../game/night';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
@@ -7,7 +9,6 @@ import {
   Grid2x2,
   Info,
   LayoutGrid,
-  Lightbulb,
   LogIn,
   Play,
   Plus,
@@ -159,10 +160,12 @@ export function LobbySetup({
     initialDeckId && initialDeckId !== STARTER_DEMO_DECK.id ? initialDeckId : 'curated_custom',
   );
   const [customCategories, setCustomCategories] = useState<string[]>(()=>initialClassic?[...CLASSIC_CATEGORY_IDS]:initialCategoryId?[initialCategoryId]:[]);
-  const [teams, setTeams] = useState<Array<{ name: string; color: string; participantsCount: number; selectedCards?: LifelineType[] }>>([
+  const [teams, setTeams] = useState<Array<{ name: string; color: string; participantsCount: number; selectedCards?: LifelineType[] }>>(()=>{
+    const cup=new URLSearchParams(location.search).get('cup')==='1'?readCup():null;
+    return cup?cup.names.map((name,i)=>({name,color:palette[i],participantsCount:5})):[
     { name: 'الفريق الأول', color: '#F05B63', participantsCount: 5 },
     { name: 'الفريق الثاني', color: '#279ED6', participantsCount: 5 },
-  ]);
+  ]});
 
   const [categoryCount, setCategoryCount] = useState<number>(8);
   const timerSeconds = 45;
@@ -520,10 +523,7 @@ export function LobbySetup({
       const isRecoveredSelected =
         selectedDeckId !== 'curated_custom' && Boolean(recoveredMetaById[selectedDeck.id]);
 
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const setup = {
           deckId: selectedDeckId,
           selectedCategoryIds:
             selectedDeckId === 'curated_custom'
@@ -536,12 +536,17 @@ export function LobbySetup({
           playedQuestionIdsByCategory: user ? getPlayedMapForMatch() : {},
           accountActive: Boolean(user),
           clientDeck: isRecoveredSelected ? selectedDeck : undefined,
-        }),
+        };
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(setup),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'تعذر إنشاء غرفة المباراة.');
       }
+      try {sessionStorage.setItem('yh-replay-'+data.roomCode,JSON.stringify(setup))} catch {}
       if (isRecoveredSelected) {
         onMarkDeckSeen?.(selectedDeck.id);
       }
@@ -639,6 +644,7 @@ export function LobbySetup({
 
   return (
     <div className="game-lobby min-h-screen w-full game-pattern-bg flex flex-col pb-32 sm:pb-36">
+      <Signal tint="#e8c782"/>
       {/* Persistent Dark Plum Top Navbar */}
       <TopNavHeader
         activePage="lobby"
@@ -653,14 +659,9 @@ export function LobbySetup({
       />
 
       <div className="lobby-shell pt-4 sm:pt-6 space-y-6">
-        {/* Quiet Top Instruction Pill */}
-        <div className="flex justify-center">
-          <div className="bg-[#FFFDF7] border-2 border-[#1F112E] rounded-full px-5 py-2 shadow-[0_3px_0_#1F112E] flex items-center gap-2 text-[clamp(0.8rem,0.95vw,0.95rem)] font-bold text-[#1F112E]">
-            <Lightbulb className="w-4 h-4 text-[#E59A00] shrink-0" />
-            <span>
-              {infoTip || 'مرّر فوق العناصر واضغط (i) لتفاصيل البطاقات والفئات، ثم اضغط ابدأ اللعبة'}
-            </span>
-          </div>
+        <div className="match-intro">
+          <h1>جهّز المباراة</h1>
+          <p>{infoTip || 'سمّوا الفرق، اختاروا البطاقات والفئات، وابدأوا اللعب.'}</p>
         </div>
 
         <div className="setup-preview" data-teams={teams.length}>
@@ -744,24 +745,18 @@ export function LobbySetup({
         <div className="lobby-setup-grid">
           {/* Panel 1 (RTL Right): الفرق + ملخص اللوحة الجاهزة */}
           <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-start gap-4">
-            <span className="shannes-step-badge absolute -top-4 left-5">1</span>
-
-            <div>
-
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h1 className="font-display font-black text-2xl text-[#1F112E]">الفرق</h1>
+            <div className="match-roster">
+              <h2>الفرق والبطاقات</h2>
               {lockedTeamCount && (
                 <span className="text-xs font-black bg-[#EDE7F6] text-[#63349B] border-2 border-[#1F112E] px-3 py-1 rounded-xl">
                   مقفل على {lockedTeamCount} فرق حسب البنك
                 </span>
               )}
-            </div>
-
             {!lockedTeamCount && teams.length < 4 && (
               <button
                 type="button"
                 onClick={handleAddTeam}
-                className="lobby-touch-target game-btn-3d w-full mt-4 bg-[#FFFDF7] text-[#1F112E] py-3 rounded-2xl font-display font-black text-[clamp(0.88rem,1vw,1rem)] flex items-center justify-center gap-2 cursor-pointer"
+                className="lobby-touch-target game-btn-3d  bg-[#FFFDF7] text-[#1F112E] py-2 px-4 rounded-2xl font-display font-black text-[clamp(0.88rem,1vw,1rem)] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>إضافة فريق</span>
@@ -831,77 +826,18 @@ export function LobbySetup({
                 })}
               </div>
             </div>
-            {/* 3rd Balanced Section: ملخص الجاهزية واختيارات سريعة */}
-            <div className="bg-[#F2ECE0] border-2 border-[#1F112E]/15 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display font-black text-base text-[#1F112E]">
-                  ملخص الجاهزية السريع
-                </h2>
-                <span
-                  className={`rounded-full border-2 border-[#1F112E] px-2.5 py-0.5 text-xs font-black ${
-                    canStartMatch ? 'bg-[#E6F9F0] text-[#065F46]' : 'bg-[#FFF4D6] text-[#1F112E]'
-                  }`}
-                >
-                  {canStartMatch ? 'مكتملة' : 'بانتظار الفئات'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-[#FFFDF7] border border-[#1F112E]/20 px-2 py-2">
-                  <span className="block text-[11px] font-bold text-[#1F112E]/65">الفرق</span>
-                  <strong className="font-display font-black text-base text-[#1F112E] tabular-nums">
-                    {teams.length}
-                  </strong>
-                </div>
-                <div className="rounded-xl bg-[#FFFDF7] border border-[#1F112E]/20 px-2 py-2">
-                  <span className="block text-[11px] font-bold text-[#1F112E]/65">الفئات</span>
-                  <strong className="font-display font-black text-base text-[#63349B] tabular-nums" dir="ltr">
-                    {activeCategoryBadgeText}
-                  </strong>
-                </div>
-                <div className="rounded-xl bg-[#FFFDF7] border border-[#1F112E]/20 px-2 py-2">
-                  <span className="block text-[11px] font-bold text-[#1F112E]/65">خانات اللوحة</span>
-                  <strong className="font-display font-black text-base text-[#1F112E] tabular-nums">
-                    {plannedTilesCount}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={handlePickRandomCategories}
-                  className="lobby-touch-target game-btn-3d bg-[#FFFDF7] hover:bg-[#FFF6DB] text-[#1F112E] px-3 py-2 rounded-xl font-display font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Shuffle className="w-4 h-4 text-[#63349B]" />
-                  <span>اختيار 6 عشوائية</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundFX.playClick();
-                    setSelectedDeckId('curated_custom');
-                    setCustomCategories(CLASSIC_CATEGORY_IDS);
-                    setCategoryTab('official');
-                  }}
-                  className="lobby-touch-target game-btn-3d bg-[#FFFDF7] hover:bg-[#EDE7F6] text-[#1F112E] px-3 py-2 rounded-xl font-display font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <span>تشكيلة كلاسيكية (5)</span>
-                </button>
-              </div>
-            </div>
           </section>
 
           {/* Panel 2 (RTL Left): إعدادات اللعبة */}
           <section className="lobby-panel shannes-panel p-5 sm:p-6 relative flex flex-col justify-between gap-4">
-            <span className="shannes-step-badge absolute -top-4 left-5">2</span>
+
 
             <h2 className="font-display font-black text-2xl text-[#1F112E]">إعدادات اللعبة</h2>
 
             {/* Board / Mode Selector (3 segmented buttons matching reference) */}
             <div>
               <span className="block text-xs font-bold text-[#1F112E]/75 mb-2">نوع اللعبة</span>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="match-presets grid grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -958,8 +894,7 @@ export function LobbySetup({
               </div>
             </div>
 
-            {/* Clean Toggle Switches matching reference */}
-            <div className="space-y-2.5">
+            <div className="match-switches space-y-2.5">
               <div className="bg-[#F2ECE0] border border-[#1F112E]/20 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <span className="font-display font-black text-sm text-[#1F112E] block">
@@ -1012,6 +947,64 @@ export function LobbySetup({
 
             </div>
 
+            <div className="match-summary bg-[#F2ECE0] border-2 border-[#1F112E]/15 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-black text-base text-[#1F112E]">
+                  ملخص المباراة
+                </h2>
+                <span
+                  className={`rounded-full border-2 border-[#1F112E] px-2.5 py-0.5 text-xs font-black ${
+                    canStartMatch ? 'bg-[#E6F9F0] text-[#065F46]' : 'bg-[#FFF4D6] text-[#1F112E]'
+                  }`}
+                >
+                  {canStartMatch ? 'مكتملة' : 'بانتظار الفئات'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-[#FFFDF7] border border-[#1F112E]/20 px-2 py-2">
+                  <span className="block text-[11px] font-bold text-[#1F112E]/65">الفرق</span>
+                  <strong className="font-display font-black text-base text-[#1F112E] tabular-nums">
+                    {teams.length}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#FFFDF7] border border-[#1F112E]/20 px-2 py-2">
+                  <span className="block text-[11px] font-bold text-[#1F112E]/65">الفئات</span>
+                  <strong className="font-display font-black text-base text-[#63349B] tabular-nums" dir="ltr">
+                    {activeCategoryBadgeText}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#FFFDF7] border border-[#1F112E]/20 px-2 py-2">
+                  <span className="block text-[11px] font-bold text-[#1F112E]/65">خانات اللوحة</span>
+                  <strong className="font-display font-black text-base text-[#1F112E] tabular-nums">
+                    {plannedTilesCount}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handlePickRandomCategories}
+                  className="lobby-touch-target game-btn-3d bg-[#FFFDF7] hover:bg-[#FFF6DB] text-[#1F112E] px-3 py-2 rounded-xl font-display font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Shuffle className="w-4 h-4 text-[#63349B]" />
+                  <span>اختيار 6 عشوائية</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playClick();
+                    setSelectedDeckId('curated_custom');
+                    setCustomCategories(CLASSIC_CATEGORY_IDS);
+                    setCategoryTab('official');
+                  }}
+                  className="lobby-touch-target game-btn-3d bg-[#FFFDF7] hover:bg-[#EDE7F6] text-[#1F112E] px-3 py-2 rounded-xl font-display font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>تشكيلة كلاسيكية (5)</span>
+                </button>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -1492,8 +1485,8 @@ export function LobbySetup({
       {/* Sticky/Fixed Bottom Action Dock Aligned to Lobby Shell with Integrated Categories Toggle */}
       <div className="lobby-bottom-shell">
         <div ref={drawerRef} className="lobby-shell">
-          <div className="lobby-dock w-full bg-[#FFFDF7] border-[2.5px] border-[#1F112E] rounded-2xl shadow-[0_6px_0_#1F112E] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-            <div className="relative flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="lobby-dock">
+            <div className="relative">
               {selectedDrawerOpen && (
                 <div
                   role="dialog"
@@ -1515,6 +1508,12 @@ export function LobbySetup({
                     )}
                   </div>
 
+                  {selectedDeckId !== 'curated_custom' && selectedDeck.sourceType === 'pdf' && (
+                    <p className="text-xs truncate text-[#1F112E]">{selectedDeck.title}</p>
+                  )}
+                  <p className="text-xs font-bold text-[#1F112E]">
+                    {!deckLoaded ? 'بانتظار تحميل البنك' : canStartMatch ? 'جاهزة للعب' : 'بانتظار استكمال الاختيار'}
+                  </p>
                   {selectedCategoryItems.length === 0 ? (
                     <p className="text-xs font-bold text-[#1F112E]/60 text-center py-3">
                       لم يتم اختيار أي فئة بعد — اختر فئة واحدة على الأقل
@@ -1564,7 +1563,6 @@ export function LobbySetup({
                 </div>
               )}
 
-              {/* Integrated Categories Drawer Button inside Bottom Bar */}
               <button
                 type="button"
                 onClick={() => {
@@ -1572,52 +1570,20 @@ export function LobbySetup({
                   setSelectedDrawerOpen((open) => !open);
                 }}
                 aria-expanded={selectedDrawerOpen}
-                aria-label={`عرض الفئات المختارة (${selectedCategoryItems.length})`}
-                className="lobby-touch-target inline-flex items-center gap-2 rounded-xl bg-[#FFF4D6] hover:bg-[#FFE9AA] border-2 border-[#1F112E] shadow-[0_3px_0_#1F112E] px-4 py-2 font-display font-black text-sm text-[#1F112E] cursor-pointer transition shrink-0"
+                aria-label={`عرض الفئات المختارة (${selectedCategoryItems.length} من ${maxCategoryLimit})`}
+                className="lobby-count font-display font-black"
               >
-                {selectedDrawerOpen ? (
-                  <ChevronDown className="w-4 h-4 text-[#1F112E]" />
-                ) : (
-                  <ChevronUp className="w-4 h-4 text-[#1F112E]" />
-                )}
+                {selectedDrawerOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
                 <span>الفئات</span>
-                <span
-                  dir="ltr"
-                  className="min-w-[26px] h-6 px-1.5 rounded-full bg-[#FFE047] border-2 border-[#1F112E] text-xs font-black text-[#1F112E] inline-flex items-center justify-center tabular-nums"
-                >
-                  {selectedCategoryItems.length}
-                </span>
+                <span dir="ltr" className="tabular-nums">{selectedCategoryItems.length} / {maxCategoryLimit}</span>
               </button>
-
-              <div className="text-right min-w-0">
-                <span className="text-xs font-bold text-[#1F112E]/65 block truncate">
-                  {selectedDeckId !== 'curated_custom' && selectedDeck.sourceType === 'pdf'
-                    ? selectedDeck.title
-                    : selectedCategoryItems.length === 0
-                      ? 'اللوحة (0 / 8)'
-                      : `اللوحة (${selectedCategoryItems.length} / ${maxCategoryLimit})`}
-                </span>
-                <span
-                  className={`font-display font-black text-[clamp(0.9rem,1.1vw,1.08rem)] block truncate ${
-                    canStartMatch ? 'text-[#00A86B]' : 'text-[#F05B63]'
-                  }`}
-                >
-                  {!deckLoaded
-                    ? 'بانتظار تحميل البنك'
-                    : canStartMatch
-                      ? 'جاهزة للعب'
-                      : selectedCategoryItems.length === 0
-                        ? 'اختر فئة واحدة على الأقل'
-                        : 'تحتاج استكمال'}
-                </span>
-              </div>
             </div>
 
             <button
               type="button"
               disabled={creating || !canStartMatch}
               onClick={handleStartMatch}
-              className="lobby-touch-target game-btn-purple px-7 sm:px-9 py-2.5 rounded-xl font-display font-black text-[clamp(1rem,1.2vw,1.18rem)] flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              className="game-btn-purple font-display font-black flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <span>{creating ? 'جارٍ البدء...' : 'ابدأ اللعبة'}</span>
               <Play className="w-4 h-4 fill-current rotate-180" />

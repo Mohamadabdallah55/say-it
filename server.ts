@@ -7,6 +7,7 @@ import path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import express from 'express';
 import multer from 'multer';
+import { maherRelay } from './server/maherRelay';
 import { WebSocketServer } from 'ws';
 import { sanitizeStateForRole } from './src/game/engine';
 import {
@@ -102,6 +103,14 @@ async function startServer() {
   wss.on('connection', (ws, req) => {
     try {
       const url = new URL(req.url || '/', `http://localhost:${PORT}`);
+      if(url.searchParams.get('mode')==='maher'){
+        if(req.headers.origin && new URL(req.headers.origin).host!==req.headers.host)return ws.close(4003);
+        const remote=req.socket.remoteAddress;
+        const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(remote??'');
+        const lan=local&&Object.values(networkInterfaces()).flat().find(a=>
+          a?.family==='IPv4'&&!a.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address));
+        return maherRelay(ws,lan?'http://'+lan.address+':'+PORT:'');
+      }
       const roomCode = (url.searchParams.get('room') || '').toUpperCase();
       const role = (url.searchParams.get('role') || 'projector') as ClientRole;
       const token = url.searchParams.get('token') || undefined;

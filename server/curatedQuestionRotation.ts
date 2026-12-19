@@ -71,11 +71,12 @@ export function reserveCuratedQuestions(room: RoomState) {
     if (!categoryIds.has(question.categoryId) || boardIds.has(question.id)) return [question];
     const key = `${question.categoryId}:${question.points}`;
     const count = backupCounts.get(key) ?? 0;
-    if (!allowSwap || count >= room.teams.length) return [];
+    // A playoff needs one fresh question per tier even with swaps disabled.
+    if (count >= (allowSwap ? room.teams.length : 1)) return [];
     if (question.memorySceneId && usedMemorySceneIds.has(question.memorySceneId)) return [];
     if (question.memorySceneId) usedMemorySceneIds.add(question.memorySceneId);
     backupCounts.set(key, count + 1);
-    return [{ ...question, isBackup: true }];
+    return [{ ...question, isBackup: allowSwap }];
   });
 }
 

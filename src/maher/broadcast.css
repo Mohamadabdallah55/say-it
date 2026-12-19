@@ -1,0 +1,59 @@
+.mj-screen nav{padding:18px 2.5%;gap:8px}
+.mj-screen nav button,.mj-phone nav button{border-color:#e0bd714a;background:#02132196;color:#f6dda2}
+.mj-screen nav button.mj-code{display:flex;flex-direction:column;position:absolute;top:18px;left:2.5%;height:auto;padding:8px;gap:3px;font-size:13px;border:1px solid var(--edge);background:#031525;border-radius:14px;box-shadow:0 12px 25px #0004}
+.mj-code img{width:clamp(102px,9vw,154px);border-radius:6px}
+.mj-screen nav button.mj-code.compact{flex-direction:row;top:8px;font-size:12px;padding:4px 8px;gap:9px}
+.mj-code.compact img{width:57px}
+.mj-screen nav button.mj-online{position:absolute;left:2.5%;color:#aff4dd}
+.mj-online i{background:#63e1b2;border:none;box-shadow:0 0 12px #63e1b2}
+.mj-setup button.win{border-radius:36px;padding:12px 32px;background:linear-gradient(110deg,#e3a751,#ffedb5 48%,#e6af5b);box-shadow:inset 0 1px white,0 3px #a16826,0 6px 32px #ffbf5533}
+.mj-pair,.mj-setup{text-align:center;padding:10px}
+.mj-pair>svg,.mj-pair img,.mj-setup button{margin:14px auto}
+.mj-pair img{width:min(240px,90%)}
+.mj-pair button{margin-top:16px}
+.mj-setup label{margin:18px auto}
+.mj-setup input{width:100%}
+.mj-screen .mh-brand .maher-emblem{width:clamp(62px,10svh,118px);margin:0 auto 12px}
+.mj-screen .mh-player{background:linear-gradient(90deg,transparent,#00467770);padding:12px 4%;border-image:linear-gradient(90deg,transparent,#46cfff) 1}
+.mj-screen .mh-player:nth-child(2){background:linear-gradient(270deg,transparent,#8f451a63);border-image:linear-gradient(270deg,transparent,#ffb26c) 1}
+.mj-screen .mh-player.on b{box-shadow:0 0 18px color-mix(in srgb,var(--light),transparent 45%),inset 0 0 16px #0008;background:radial-gradient(ellipse at top,#254865,#041224)}
+.mj-screen .mh-floor article{background:linear-gradient(110deg,#0a2035ee,#051725f7 50%,#0c2943ee);border:1px solid #d5ad6f9c;border-radius:4px;outline:1px solid #d9be8133;box-shadow:0 14px 60px #01081780;max-width:94%}
+.mj-screen .mh-floor .mh-cap{font:700 clamp(23px,3.6svh,38px)/1.4 Amiri,serif}
+.mj-screen .mh-seal{height:clamp(0px,5svh,80px)}
+.mj-screen .mh-turn{background:#05192be3;border-color:#b89054;font-size:clamp(15px,2.25svh,22px)}
+.mj-screen .mh-finale .maher-emblem,.mj-wait .maher-emblem{width:min(29svh,58vw);margin:0 auto 30px}
+.mj-phone{background:linear-gradient(160deg,#0b3040,#04121e 52%);padding:0 12px 12px}
+.mj-phone nav{justify-content:space-between;padding:12px 0;gap:6px;color:#ffe1a2}
+.mj-phone nav span{display:none}
+.mj-phone .mj-setup,.mj-wait{margin:10svh auto;width:min(100%,470px)}
+.mj-phone .mh-desk{position:relative;top:0;margin:auto;width:min(100%,620px);height:calc(100dvh - 135px);min-height:380px;background:#061928;border-color:#a88a5159}
+.mj-phone .mh-scroll{flex:1;max-height:none}
+.mj-phone .mh-desk-head,.mj-phone .mh-desk footer{background:#0b2739}
+.mj-phone .mh-desk-head{padding:8px 13px}
+.mj-phone .mh-desk-head h3{font-size:0}
+.mj-phone .mh-desk-head h3:after{content:'التحكّم بالمواجهة';font-size:16px;color:#ffe1a0}
+.mj-phone .mh-desk footer{order:2;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.mj-mini{display:flex;gap:8px;margin:0 auto 10px;width:min(100%,620px)}
+.mj-mini b{flex:1;padding:8px 2px;background:#0d476f;border-radius:10px;font-size:14px;overflow-wrap:anywhere}
+.mj-mini b+b{background:#733d23}
+@media(max-width:700px){
+ .mj-screen nav{padding:12px 8px;gap:4px;justify-content:flex-start}
+ .mj-screen nav button{padding:0 8px;height:36px}
+ .mj-screen nav button.mj-code{top:10px;left:10px;font-size:11px}
+ .mj-code img{width:86px}
+ .mj-screen nav button.mj-code.compact span{display:none}
+ .mj-screen nav button.mj-online{font-size:11px;gap:4px}
+ .mj-screen .mh-stage{padding-top:16px}
+ .mj-screen .mh-stage .mh-brand .maher-emblem{width:54px}
+ .mj-screen .mh-player{flex-direction:column;font-size:15px}
+ .mj-screen .mh-seal{display:none}
+}
+.mj-screen .mh-player{position:relative;isolation:isolate}
+.mj-screen .mh-player:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent,#061524e8 40%);border-radius:10px 10px 0 0}
+.mj-screen .mh-player:nth-child(2):before{transform:scaleX(-1)}
+.mj-screen .mh-player small.mh-good,.mj-screen .mh-player small.mh-fault{position:absolute;bottom:-32px;right:12%;color:#80ffd6;animation:mhEnter .25s both}
+.mj-screen .mh-player small.mh-fault{color:#ff9d9d}
+.mj-screen .mh-player:nth-child(2) small.mh-good,.mj-screen .mh-player:nth-child(2) small.mh-fault{right:auto;left:12%}
+.mh-player small svg{width:16px}
+.mj-screen .mh-stage[data-stage="0"] article{margin-top:6vh;padding-block:4vh}
+@media(max-width:700px){.mj-screen .mh-stage[data-stage="0"] header{margin-bottom:38px}}

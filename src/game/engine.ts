@@ -1,3 +1,4 @@
+import {deciderTile} from './decider';
 import { cardsForTeam } from './cardSettings';
 import { pickCommentary } from './commentary';
 import { clubLogoRoundImageUrl, PRIVATE_REFERENCE_CATEGORY_IDS, SERVER_CURATED_CATEGORY_IDS, SILENT_ACTING_CATEGORY } from './curatedBanks';
@@ -282,6 +283,15 @@ export function createRoomState(params: {
   };
 }
 
+export function pickDecider(state:RoomState,categoryId:string,step:number,actionId:string,nowMs=Date.now()){
+  const tile=deciderTile(state,categoryId,step);
+  if(!tile||!state.decider)return {ok:false,state,error:'اختار فئة متاحة لمستوى الحسم الحالي.'};
+  const prepared={...state,boardTiles:[...state.boardTiles,tile],
+    decider:{...state.decider,picks:[...state.decider.picks,categoryId]}};
+  const result=selectBoardTile(prepared,tile.questionId,actionId,nowMs);
+  return result.ok?result:{...result,state};
+}
+
 export function selectBoardTile(
   state: RoomState,
   questionId: string,
@@ -383,7 +393,7 @@ export function selectBoardTile(
     state: openQuestion({
       ...state,
       phase:
-        state.settings.lifelinesEnabled &&
+        !state.decider && state.settings.lifelinesEnabled &&
         hasAvailablePreQuestionCard &&
         remainingLifelines(state.settings, currentTeam) > 0
           ? 'LIFELINE_PICK'
@@ -483,7 +493,7 @@ export function applyLifeline(
   if (lifeline === 'two_answers') {
     nextRound = { ...nextRound, twoAnswersActive: true };
   } else if (lifeline === 'hint') {
-    nextRound = { ...nextRound, hintRevealed: true };
+    nextRound = { ...nextRound, hintRevealed: true, callEndsAt: nowMs + 30000 };
   } else if (lifeline === 'show_cards') {
     nextRound.effectivePoints = nextRound.basePoints * 3 - 50 * (nextRound.clarificationCount ?? 0);
   } else if (lifeline === 'double_points') {
@@ -818,6 +828,7 @@ export function recordBuzzerPress(
   if (!state.activeRound.buzzerOpen) {
     return { ok: false, error: 'الجرس غير مفعّل لهذا السؤال.', state };
   }
+  if(state.decider&&!state.decider.teamIds.includes(teamId))return {ok:false,state,error:'الجرس للفرق المتعادلة فقط.'};
   const team = state.teams.find((t) => t.id === teamId);
   if (!team) {
     return { ok: false, error: 'الفريق غير موجود.', state };
@@ -873,8 +884,9 @@ export function submitOrder(state: RoomState, indices: unknown, actionId: string
     return {ok:false, state, error:'جرّب الفريق السابق هذا الترتيب.'};
   const correct = attempt.length === key.length && attempt.every((v,i) => items[v] === key[i]);
   const turns = play.turns + 1;
-  const finished = correct || round.activeLifeline === 'silence' || turns >= state.teams.length;
-  const nextTeam = state.teams[(state.teams.findIndex(t => t.id === play.teamId) + 1) % state.teams.length];
+  const eligible=state.teams.filter(t=>!state.decider||state.decider.teamIds.includes(t.id));
+  const finished = correct || round.activeLifeline === 'silence' || turns >= eligible.length;
+  const nextTeam = eligible[(eligible.findIndex(t => t.id === play.teamId) + 1) % eligible.length];
   const next: RoomState = { ...state,
     activeRound: {...round, orderPlay:{teamId: finished ? play.teamId : nextTeam.id, turns,
       attempts: attempt.length ? [...play.attempts,attempt] : play.attempts, winner: finished ? (correct ? play.teamId : null) : undefined}},
@@ -1016,6 +1028,8 @@ export function awardRoundAndReturnToBoard(
   const validTeamIds = Array.from(
     new Set(rawList.filter((id) => state.teams.some((t) => t.id === id))),
   );
+  if(state.decider&&rawList.some(id=>!state.decider!.teamIds.includes(id)))
+    return {ok:false,state,error:'الحسم للفرق المتعادلة فقط.'};
   const finalWinnerIds = state.settings.allowMultiTeamAward
     ? validTeamIds
     : validTeamIds.slice(0, 1);
@@ -1440,6 +1454,7 @@ export function sanitizeStateForRole(
   return {
     schemaVersion: 2,
     role: 'projector',
+    decider:state.decider,
     lastAward: state.lastAward,
     matchEndsAt: state.matchEndsAt,
     roomCode: state.roomCode,
@@ -1512,6 +1527,7 @@ export function sanitizeStateForRole(
           effectivePoints: state.activeRound.effectivePoints,
           clarificationCount: state.activeRound.clarificationCount,
           activeLifeline: state.activeRound.activeLifeline,
+          callEndsAt: state.activeRound.callEndsAt,
           hintRevealed: state.activeRound.hintRevealed,
           twoAnswersActive: state.activeRound.twoAnswersActive,
           buzzerOpen: state.activeRound.buzzerOpen,

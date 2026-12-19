@@ -1,0 +1,87 @@
+.wheel-depth {position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+.platform-home .game-top-nav {background:linear-gradient(180deg,#100f1ce8,#100f1c66);border:none}
+.wheel-marquee .cup-trigger {display:flex;gap:7px;align-items:center;color:#fff2cd;font-weight:800;font-size:14px;padding:8px 14px;border:1px solid #ffe5a84d;border-radius:40px;background:#24172966;cursor:pointer}
+.wheel-marquee .cup-trigger:hover {background:#ffe19c;color:#241729}
+.night-cup {position:fixed;inset:0;margin:auto;width:min(94vw,510px);max-height:90dvh;overflow:auto;padding:clamp(16px,4vw,30px);border:1px solid #fadb9544;border-radius:26px;background:linear-gradient(150deg,#302842,#13121e 72%);color:#fff9ea;box-shadow:0 28px 90px #06041180}
+.night-cup::backdrop {background:#080611bd}
+.night-cup header,.night-cup p {display:flex;align-items:center;justify-content:space-between}
+.night-cup header {font-size:1.45rem;font-weight:900;margin-bottom:16px}
+.night-cup h3,.night-report h3 {font-size:1.06rem;font-weight:800;color:#ffe19c;margin:12px 0}
+.night-cup :is(button,input,a),.night-report button {display:inline-flex;justify-content:center;align-items:center;padding:9px 14px;margin:4px;border-radius:13px;font-size:14px;font-weight:750;background:#ffffff0c;color:#fff;border:1px solid #ffffff26;cursor:pointer}
+.night-cup input,.night-cup .gold {display:block;width:100%;margin:9px 0;background:#08071566}
+.night-cup input {cursor:text}
+.night-cup .gold {background:linear-gradient(100deg,#ffedb7,#e6ae62);color:#231a2d;text-align:center;font-size:17px;margin-top:20px}
+.night-cup button[aria-pressed=true] {background:#5c4876;border-color:#bfa2ea}
+.night-cup button:hover,.night-report button:hover {border-color:#ffe19c}
+.night-cup button:disabled {opacity:.48;cursor:default}
+.night-cup p {padding:10px 16px;margin:8px 0;background:#ffffff09;overflow-wrap:anywhere}
+.night-cup small {display:block;margin:12px 0;color:#e4dcef}
+.night-cup hr {border-color:#ffffff22;margin:20px 0}
+.night-report {padding:14px;background:#201b2f;border-radius:18px;color:#fff7e9;text-align:center;line-height:1.8;margin:14px 0;font-weight:700;font-size:15px}
+.night-report section b {font-size:26px}
+.call-clock {color:#321a38;background:#ffeaaa;border-radius:12px;font-weight:750;text-align:center;padding:10px}
+.show-cue {pointer-events:none;position:fixed;inset-inline:0;top:12vh;width:fit-content;max-width:92vw;z-index:80;margin:auto;display:flex;align-items:center;justify-content:center;gap:1em;flex-wrap:wrap;padding:.55em 1.25em;border-radius:20px;background:linear-gradient(120deg,#211c31,#100f19);border:1px solid #f9e1a766;color:#ffe4a2;box-shadow:0 10px 50px #0b051a55;font-size:clamp(18px,2.4vw,36px);font-weight:900}
+.show-cue i {display:inline-block;border-radius:5px;border:2px solid;background:#362f44;padding:0 6px;font-style:normal}
+.show-cue span {direction:ltr}
+.show-cue[data-kind=silence] {border-inline:5px double}
+.arena-stage[data-card=silence] [data-turn=false] {opacity:.38;filter:grayscale(.88)}
+@media(min-width:900px){
+ .arena-stage[data-role=projector] .question-stage-copy>p {font-size:clamp(26px,2.3vw,46px)}
+ .arena-stage[data-role=projector] .rail-score-controls button {display:none}
+}
+@media(max-width:550px){
+ .wheel-marquee .cup-trigger {font-size:12px;padding:7px 10px}
+ .wheel-marquee h1 {font-size:16px}
+ .wheel-marquee .cup-trigger svg {display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .night-cup[open] {animation:cup-entry .26s ease-out}
+ .arena-stage:not(.reduced-motion) .point-strip button:enabled:active {scale:1.1;transition:scale .12s}
+ .arena-stage:not(.reduced-motion) .question-stage-copy {animation:cup-entry .34s ease-out}
+ .arena-stage:not(.reduced-motion) .final-champion {animation:podium-rise .65s cubic-bezier(.2,.8,.2,1) backwards}
+ .arena-stage:not(.reduced-motion) .final-other-teams li {animation:cup-entry .48s .26s backwards}
+ .show-cue i:first-child {animation:fan-left .42s both}
+ .show-cue i:last-child {animation:fan-right .42s both}
+ .show-cue[data-kind=double_points] span {animation:podium-rise .33s ease-out}
+ .show-cue[data-kind=pit] {animation:pit-down .4s 1s both}
+ .show-cue[data-kind=swap_question] {animation:card-replace .48s ease-out}
+ .show-cue[data-kind=hint],.call-clock {animation:call-pulse .75s 2}
+}
+@keyframes cup-entry {from{opacity:0;scale:.94;translate:0 12px}}
+@keyframes podium-rise {from{translate:0 48px;opacity:0;scale:.78}75%{scale:1.025}}
+@keyframes fan-left {from{translate:90%}to{rotate:-15deg}}
+@keyframes fan-right {from{translate:-90%}to{rotate:15deg}}
+@keyframes pit-down {to{translate:0 60px;clip-path:inset(0 0 100%)}}
+@keyframes card-replace {from{rotate:y 85deg}}
+@keyframes call-pulse {50%{box-shadow:0 0 0 8px #ecbb6444}}
+.tile-flight {position:fixed;z-index:120;pointer-events:none;display:grid;place-items:center;background:#2f263e;border-radius:12px;border:1px solid #ffdc87;color:#ffe18b;font-size:clamp(18px,2vw,30px);font-weight:900;box-shadow:0 12px 28px #110b1e44}
+
+.decider {align-self:center;text-align:center;direction:rtl;width:min(100%,840px);padding:clamp(16px,4vh,52px) 8px;color:#fff8ea;background:radial-gradient(ellipse at 50% 34%,#a46c2424,transparent 66%);margin:auto}
+.decider h1 {font-size:clamp(32px,4.4vw,68px);line-height:1.4;font-weight:950;color:#ffe2a7;letter-spacing:0;margin:14px auto;text-shadow:0 5px 35px #ffcd7130}
+.decider-teams,.decider-choices,.decider ol {display:flex;flex-wrap:wrap;justify-content:center;gap:12px;list-style:none}
+.decider-teams b {border-inline-start:3px solid;border-radius:8px;padding:5px 12px;background:#fff1;font-size:14px}
+.decider-teams strong {margin-inline-start:10px;font-variant-numeric:tabular-nums}
+.decider ol {gap:8px;position:relative;max-width:490px;margin:0 auto 22px;padding:0}
+.decider li {display:grid;align-content:center;flex:1;min-width:0;background:#201e29;box-shadow:0 4px #0b0b11;border-radius:15px;color:#aaa6b3;padding:10px 4px;border:1px solid #ffffff17}
+.decider li strong {font-size:clamp(21px,2.5vw,38px);font-weight:950;line-height:1.25}
+.decider li span {font-size:12px;font-weight:800;overflow-wrap:anywhere}
+.decider li[aria-current] {background:linear-gradient(145deg,#fff2c9,#f9be51);color:#291a14;box-shadow:0 5px #a16a24,0 0 38px #efad4626}
+.decider li[data-past=true] {color:#93efcd;border-color:#62d1a961;background:#12322d}
+.decider p {font-size:clamp(16px,1.7vw,24px);font-weight:800}
+.decider-choices {margin:18px auto;gap:12px}
+.decider-choices button {flex:0 1 calc(25% - 10px);min-width:0;display:grid;grid-template-rows:auto 1fr;overflow:hidden;background:#26232d;border-radius:15px;border:1px solid #ffffff27;color:#fff9eb;box-shadow:0 5px #0b0910;cursor:pointer;font-size:clamp(13px,1.12vw,17px);font-weight:800}
+.decider-choices button>div {aspect-ratio:1.8;width:100%;max-height:118px;border:0;border-radius:0}
+.decider-choices button>span {padding:8px 4px;align-self:center}
+.decider-choices button:disabled {opacity:1;cursor:default}
+.decider-choices button:enabled:is(:focus-visible,:hover) {outline:2px solid #ffe697;background:#ffda86;color:#211622}
+.decider small {color:#c9c5d3;font-size:13px}
+.decider-label {align-self:center;color:#ffdfa1;background:#241e24;border:1px solid #eed19355;border-radius:20px;padding:6px 20px;font-weight:850;text-align:center}
+@media(max-width:690px){.decider-choices button{flex-basis:calc(50% - 7px)}.decider-choices button>div{max-height:84px}.decider{padding-block:12px}}
+@media(prefers-reduced-motion:no-preference){
+ .arena-stage:not(.reduced-motion) .decider h1 {animation:podium-rise .42s ease-out}
+ .arena-stage:not(.reduced-motion) .decider li[aria-current] {animation:cup-entry .4s .12s backwards}
+ .arena-stage:not(.reduced-motion) .decider-choices button {animation:cup-entry .32s .19s backwards;transition:translate .18s ease}
+ .decider-choices button:enabled:hover {translate:0 -4px}
+}
+
+.arena-stage .rail-score-controls[data-locked=true] button {visibility:hidden}

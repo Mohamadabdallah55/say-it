@@ -402,6 +402,7 @@ export interface ActiveRound {
   effectivePoints: number;
   clarificationCount?: number;
   activeLifeline: LifelineType | null;
+  callEndsAt?: number;
   hintRevealed: boolean;
   twoAnswersActive: boolean;
   buzzerOpen: boolean;
@@ -442,6 +443,7 @@ export interface PreflightResult {
 }
 
 export interface RoomState {
+  decider?: import("./decider").Decider;
   playedProphetQuestionIds?: string[];
   playedRotatingQuestionIds?: Record<string, string[]>;
   lastPlayedMemorySceneId?: string | null;
@@ -520,6 +522,7 @@ export interface SanitizedActiveRound {
   effectivePoints: number;
   clarificationCount?: number;
   activeLifeline: LifelineType | null;
+  callEndsAt?: number;
   hintRevealed: boolean;
   twoAnswersActive: boolean;
   buzzerOpen: boolean;
@@ -537,6 +540,7 @@ export interface SanitizedActiveRound {
 }
 
 export interface PublicProjectorState {
+  decider?: import("./decider").Decider;
   lastAward?: { at: number; changes: Record<string, number>; corrected?: boolean };
   matchEndsAt?: number;
   schemaVersion: 2;
