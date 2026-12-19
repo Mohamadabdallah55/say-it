@@ -44,7 +44,7 @@ import { QuestionMedia } from './QuestionMedia';
 import { TopNavHeader } from './TopNavHeader';
 
 interface LocalAiStatusSummary {
-  engine: 'gemini' | 'nvidia' | 'openai' | 'unavailable';
+  engine: 'groq' | 'gemini' | 'nvidia' | 'openai' | 'unavailable';
   configured: boolean;
   selectedTextModel: string | null;
   selectedVisionModel: string | null;
