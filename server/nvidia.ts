@@ -70,8 +70,8 @@ const documentParseEndpoint = 'https://ai.api.nvidia.com/v1/retrieval/nvidia/nem
 export async function nvidiaParseDocument(params: { imageDataUrl: string; fileName: string }): Promise<string> {
   const key = process.env.NVIDIA_API_KEY?.trim();
   if (!key) throw new Error('NVIDIA: المفتاح غير مهيأ على الخادم.');
-  const match = /^data:(image\\/(?:png|jpeg|jpg));base64,([A-Za-z0-9+/]+=*)$/i.exec(params.imageDataUrl.trim());
-  if (!match) throw new Error('NVIDIA Parser: يجب تحويل الصورة إلى PNG أو JPEG قبل القراءة.');
+  const match = /^data:([^;]+);base64,([A-Za-z0-9+/]+=*)$/i.exec(params.imageDataUrl.trim());
+  if (!match || !['image/png', 'image/jpeg', 'image/jpg'].includes(match[1].toLowerCase())) throw new Error('NVIDIA Parser: يجب تحويل الصورة إلى PNG أو JPEG قبل القراءة.');
   const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
   const bytes = Buffer.from(match[2], 'base64');
   if (!bytes.length) throw new Error('NVIDIA Parser: ملف الصورة فارغ.');
