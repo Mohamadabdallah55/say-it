@@ -380,21 +380,23 @@ async function startServer() {
 
   // --- 4-Stage Multi-File Local/Hybrid AI Engine Endpoints ---
   const handlePdfUploadExtract = (req: express.Request, res: express.Response) => {
+    if (activePdfExtractions >= MAX_CONCURRENT_PDF_EXTRACTIONS) {
+      return res.status(429).json({ error: 'هناك عملية تحليل ملفات أخرى قيد التنفيذ. انتظر اكتمالها ثم أعد المحاولة.' });
+    }
+    // Reserve the single heavy PDF slot before Multer buffers the upload.
+    activePdfExtractions += 1;
     upload.fields([
-      { name: 'files', maxCount: 24 },
+      { name: 'files', maxCount: 5 },
       { name: 'file', maxCount: 1 },
     ])(req, res, async (uploadErr) => {
       if (uploadErr) {
+        activePdfExtractions = Math.max(0, activePdfExtractions - 1);
         const msg =
           uploadErr instanceof multer.MulterError && uploadErr.code === 'LIMIT_FILE_SIZE'
             ? 'حجم أحد الملفات يتجاوز الحد الأقصى المسموح به (25 ميجابايت للملف).'
             : 'تعذر رفع الملفات. تأكد من سلامة الملفات وحاول مجددًا.';
         return res.status(400).json({ error: msg });
       }
-      if (activePdfExtractions >= MAX_CONCURRENT_PDF_EXTRACTIONS) {
-        return res.status(429).json({ error: 'هناك عملية تحليل ملفات أخرى قيد التنفيذ. انتظر اكتمالها ثم أعد المحاولة.' });
-      }
-      activePdfExtractions += 1;
       try {
         const uploadedRecord = (req.files ?? {}) as Record<string, Express.Multer.File[]>;
         const filesList: Express.Multer.File[] = [
