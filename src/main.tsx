@@ -5,6 +5,8 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AccountProvider } from './context/AccountContext';
 import './index.css';
 import './night.css';
+import './components/wheel.css';
+import './components/film.css';
 import { installApiSessionFetch } from './utils/clientSession';
 
 installApiSessionFetch();

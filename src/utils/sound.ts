@@ -25,7 +25,13 @@ class SoundManager {
     try { play(); } finally { this.cueLevel = previous; }
   }
 
-  private getCtx(): AudioContext | null {
+  // Allocate the graph while idle. Only an actual sound cue may request playback.
+  prepareWheel() {
+    const ctx = this.getCtx(false);
+    if (ctx) this.getNoise(ctx);
+  }
+
+  private getCtx(resume = true): AudioContext | null {
     if (!this.active || typeof window === 'undefined') return null;
     try {
       if (!this.ctx) {
@@ -44,7 +50,7 @@ class SoundManager {
         this.bus.connect(limiter);
         limiter.connect(this.ctx.destination);
       }
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (resume && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return this.ctx;
     } catch {
       return null;

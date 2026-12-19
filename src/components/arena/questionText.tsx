@@ -1,3 +1,5 @@
+export const AYAH_TEXT_CLASS = 'ayah !text-lg md:!text-xl !leading-relaxed whitespace-pre-wrap';
+
 const QURAN_CATEGORY_IDS = new Set([
   'cat_juz_amma',
   'cat_juz_tabarak',

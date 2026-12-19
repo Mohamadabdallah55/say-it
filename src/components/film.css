@@ -1,0 +1,126 @@
+/* The edge lighting lives under the controls, never over a question. */
+.game-signal {
+  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+  opacity:.32;mask-image:linear-gradient(90deg,#000,transparent 31% 69%,#000);
+}
+.arena-stage>.game-signal,.game-lobby>.game-signal {
+  position:fixed;opacity:.28;mask-image:linear-gradient(90deg,#000,transparent 11% 89%,#000);
+}
+.game-lobby {isolation:isolate}
+.game-lobby>.game-signal {z-index:-1}
+.mj-theater>.game-signal {opacity:.18}
+.game-wheel .wheel-wash {
+  background:radial-gradient(ellipse 56% 78% at 50% 39%,color-mix(in srgb,var(--wash),#fff 19%),var(--wash) 33%,transparent 91%),
+    linear-gradient(175deg,#080915 6%,color-mix(in srgb,var(--wash) 28%,#070811) 51%,#080912 94%);
+}
+.game-wheel .wheel-depth {opacity:.29}
+.wheel-atmosphere .game-signal {
+  opacity:.75;mask-image:linear-gradient(90deg,#000,#0009 22%,transparent 43% 57%,#0009 78%,#000);
+}
+.game-wheel .wheel-rays i {opacity:.34}
+.wheel-rays::before,.wheel-rays::after {
+  content:"";position:absolute;translate:-50% -50%;left:0;top:0;width:calc(var(--width)*1.9);aspect-ratio:1;border-radius:50%;
+}
+.wheel-rays::before {
+  border:1px solid #ffffff62;box-shadow:0 0 0 8px #ffffff0c,0 0 0 45px #ffffff08,inset 0 0 64px color-mix(in srgb,var(--accent) 22%,transparent);
+}
+.wheel-rays::after {
+  background:repeating-conic-gradient(var(--accent) 0 .4deg,transparent .5deg 4deg);
+  mask-image:radial-gradient(closest-side,transparent 94%,#000 95% 98%,transparent 99%);
+}
+.game-wheel .wheel-slot[data-current=true] .wheel-label {
+  box-shadow:inset 0 0 0 1px #fff6,inset 0 0 35px #ffffff12;
+  background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--card) 51%,#242038),#171624 66%,#070915),
+    #101124;
+}
+.game-wheel .wheel-slot[data-current=true] .wheel-label::before {
+  border-color:color-mix(in srgb,var(--card) 70%,white);opacity:.8;
+}
+.game-wheel .wheel-footer>button {
+  background:#12121ede;color:#fff9ed;border-color:#fff6;
+  box-shadow:inset 0 0 14px #ffffff14,0 4px 22px #0007;
+}
+.game-wheel .wheel-footer>button:hover {background:var(--accent);color:#0e1020}
+.wheel-index,.wheel-scroll {
+  position:absolute;bottom:calc(32px - var(--foot));display:flex;align-items:center;gap:12px;color:#e0e4ed;
+  font-size:14px;font-weight:600;text-shadow:0 1px 4px #03050b;
+}
+.wheel-index {left:4%;font:14px ui-monospace,monospace;letter-spacing:.08em}
+.wheel-index b {font-size:24px;color:var(--accent)}
+.wheel-index span {width:clamp(60px,7vw,132px);height:2px;background:#ffffff2e}
+.wheel-index i {display:block;height:100%;background:var(--accent);transform-origin:left;box-shadow:0 0 10px var(--accent)}
+.wheel-scroll {right:4%}
+.wheel-scroll::before {
+  content:"";width:17px;height:27px;border:1px solid #ffffff85;border-radius:10px;
+  background:radial-gradient(circle,var(--accent) 2px,transparent 2.5px) center 4px / 7px 7px no-repeat;
+}
+.game-wheel .wheel-caption p,.game-wheel .wheel-feature p {text-shadow:0 2px 6px #050412bf}
+.game-wheel .platform-actions .platform-btn:first-child {
+  background:linear-gradient(125deg,#fff9e7,color-mix(in srgb,var(--accent) 75%,#fff));color:#0b0b17;
+  box-shadow:inset 0 1px 0 #fffd,0 4px 16px #03061444;
+}
+.game-wheel .wheel-dots button[aria-current=true]::after {box-shadow:0 0 14px var(--dot)}
+.platform-home .game-top-nav {background:linear-gradient(110deg,#101320,#0d0d16 55%,#181123);border-bottom:1px solid #ffffff1f}
+.platform-home .ca-arena {
+  background:radial-gradient(ellipse at 90% 18%,#17444788,transparent 55%),radial-gradient(ellipse at 12% 85%,#34215199,transparent 55%),#0b0c15;
+}
+.platform-home .ca-panel,.platform-home .wheel-tools :is(.platform-tools,.platform-join) {
+  background:linear-gradient(130deg,#202134e8,#131421e8);border:1px solid #c8d7ff26;
+  box-shadow:inset 0 1px #fff1,0 14px 40px #03040b38;
+}
+.platform-home .ca-panel:focus-within,.platform-home .ca-panel:hover {border-color:#a4f9ef6e}
+:is(.platform-home,.game-lobby,.arena-stage) :is(button,a):focus-visible {
+  outline:3px solid #ffecac;outline-offset:4px;
+}
+@media(max-width:760px),(max-height:540px) {
+  .wheel-index,.wheel-scroll {display:none}
+  .wheel-atmosphere .game-signal {opacity:.5}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .wheel-rays::after {animation:signal-dial 65s linear infinite}
+  .wheel-scroll::before {animation:signal-scroll 2s ease-in-out infinite}
+  .wheel-index i {transition:transform .4s cubic-bezier(.22,.8,.22,1)}
+  .platform-home .ca-panel {transition:border-color .25s}
+  .game-wheel .wheel-dots button::after {transition:scale .25s,box-shadow .25s}
+}
+@keyframes signal-dial {to {rotate:360deg}}
+@keyframes signal-scroll {50% {background-position:center 14px}}
+
+.platform-home .ca-game-focus {position:relative;isolation:isolate}
+.ca-game-focus .ca-other-copy {position:relative;text-shadow:0 2px 8px #07071860}
+.ca-game-focus .ca-game-logo .maher-emblem {width:min(100%,230px);height:auto}
+.platform-home .ca-room {background:linear-gradient(105deg,#201b30,#17252e);border:1px solid #b4edff26}
+.ca-game-focus .ca-other-stage::before {
+  content:"";position:absolute;z-index:-1;width:248px;aspect-ratio:1;border-radius:50%;
+  border:1px solid #fff7c74d;box-shadow:0 0 0 9px #fff3c608,0 0 0 10px #fff7c71c,inset 0 0 42px #fff6de17;
+  background:radial-gradient(circle,#ffffff12,transparent 70%);
+}
+.ca-game-focus .ca-game-logo {filter:drop-shadow(0 10px 15px #05061870)}
+.platform-home .ca-tab[data-active=false] {box-shadow:inset 0 1px #ffffff36,inset 0 -8px 12px #09072023}
+.platform-home .ca-tab[data-active=true] {box-shadow:0 0 14px #ffd4503b}
+.platform-home .ca-spotlight {
+  background:radial-gradient(ellipse at 50% 35%,#425175,#1d2542 51%,#10111f);
+  box-shadow:inset 0 1px 0 #ffffff1a,0 2px 0 #e5c478;
+}
+.game-lobby.game-pattern-bg {
+  background:radial-gradient(ellipse 75% 450px at 55% 0,#2c2b42,transparent),linear-gradient(145deg,#101620,#0e0e18 65%);
+}
+.game-lobby .lobby-panel.shannes-panel {
+  background:linear-gradient(135deg,#20202e,#181922);
+  box-shadow:inset 0 1px 0 #fff1,0 14px 40px #0003;
+}
+.game-lobby .lobby-panel.shannes-panel:focus-within {border-color:#ebd3a159}
+@media(prefers-reduced-motion:no-preference) {
+  .game-wheel[data-launching=true]::after {
+    content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+    background:radial-gradient(ellipse at center,transparent 10%,#080911 72%);
+    animation:signal-close .26s ease-in both;
+  }
+  .ca-arena[data-motion=running] .ca-game-focus .ca-other-copy {animation:signal-title .36s ease-out both}
+  .ca-arena[data-motion=running] .ca-game-logo {animation:signal-logo .5s cubic-bezier(.2,.7,.2,1)}
+  .ca-arena .ca-tab,.game-lobby .power-card-tile {transition:translate .18s,box-shadow .18s}
+  .ca-arena .ca-tab:hover,.game-lobby .power-card-tile:hover {translate:0 -2px}
+}
+@keyframes signal-title {from {opacity:0;translate:-18px 0}}
+@keyframes signal-logo {from {opacity:0;scale:.8;rotate:-5deg}}
+@keyframes signal-close {from {opacity:0;scale:2} to {opacity:.94;scale:1}}

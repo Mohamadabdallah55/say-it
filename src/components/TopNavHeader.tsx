@@ -10,7 +10,6 @@ import {
   LogOut,
   Play,
   ShieldCheck,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -118,7 +117,6 @@ export function TopNavHeader({
             title="بدء مسابقة جديدة"
             className="game-btn-3d bg-[#FFE047] text-[#1F112E] px-4 min-h-[44px] rounded-xl font-display font-black text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 fill-current" />
             <span>ابدأ مسابقة</span>
           </button>
 

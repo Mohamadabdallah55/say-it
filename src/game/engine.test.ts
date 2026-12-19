@@ -740,6 +740,8 @@ test('In-question lifelines (شنّص swap_question & ألو hint) work after qu
   // ألو (hint) activates cleanly even when question has no preset hint
   const aloRes = applyLifeline(onlyInQ, 'hint', 'use_alo', 2200);
   assert.equal(aloRes.ok, true);
+  assert.equal(aloRes.state.activeRound?.callEndsAt,32200);
+  assert.equal(sanitizeStateForRole(aloRes.state,'projector',3200).activeRound?.callEndsAt,32200);
   assert.equal(aloRes.state.activeRound?.hintRevealed, true);
   assert.equal(aloRes.state.teams[0].usedLifelines.includes('hint'), true);
 

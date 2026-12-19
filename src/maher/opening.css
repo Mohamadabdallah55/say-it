@@ -1,0 +1,52 @@
+.mj-lobby nav{position:absolute;inset:0 0 auto;padding:3vh 4%;gap:9px}
+.mj-lobby nav button.mj-code{left:4%;top:3vh;background:#121837;border-color:#b9c7ff5c;border-radius:12px;padding:7px 7px 4px}
+.mj-lobby .mj-code img{width:clamp(90px,7vw,138px)}
+.mj-opening{min-height:100svh;display:grid;grid-template-columns:47% 53%;grid-template-rows:1fr auto;align-items:center;max-width:1900px;margin:auto;padding:11svh 6vw 5svh}
+.mj-dial{grid-area:1/2;position:relative;width:min(39vw,61svh,720px);aspect-ratio:1;justify-self:center;display:grid;place-items:center;isolation:isolate;border-radius:50%;background:linear-gradient(145deg,#657bce,#253675 35%,#0d1231 65%,#465cae);box-shadow:0 2px #9bb1ff80 inset,0 -6px #080d2a inset,0 12px 0 #101438,0 30px 65px #040616a6}
+.mj-dial:before,.mj-dial:after,.mj-ticks{content:"";position:absolute;inset:2%;border-radius:50%;pointer-events:none}
+.mj-dial:before{background:conic-gradient(from -100deg,#ffcd43,#fff4b3 14%,#e9ad2f 30%,#ffdf7a 40%,#5360a1 40.1%,#1d2559 75%,#546bcb);mask-image:radial-gradient(closest-side,transparent 98%,black 98.5%)}
+.mj-ticks{inset:5%;background:repeating-conic-gradient(#c1d0fcbd 0deg .45deg,transparent .6deg 3deg);mask-image:radial-gradient(closest-side,transparent 94%,black 94.5%)}
+.mj-dial:after{inset:9%;background:radial-gradient(circle at 32% 27%,#344586,#191f49 58%,#0e1432);box-shadow:inset 0 2px 20px #070923,0 1px 1px #96a6f58c}
+.mj-dial .maher-emblem{width:65%;z-index:1;filter:drop-shadow(0 7px 3px #07092488)}
+.mj-center{grid-area:1/1;position:relative;text-align:right;padding-inline-start:8%;min-width:0}
+.mj-opening-title p{display:flex;gap:14px;align-items:center;font:700 clamp(15px,1.45vw,27px) Cairo,sans-serif;color:#dfe5ff}
+.mj-opening-title p i{width:6px;height:6px;background:#ffda63;border:0}
+.mj-opening-title h1{font:900 clamp(50px,min(7.2vw,11svh),136px)/1.32 Cairo,sans-serif;color:#fcfbf4;background:none;filter:none;margin:1.5vh 0 4vh}
+.mj-opening-title strong{color:#ffda63;font-weight:900}
+.mj-launch{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.mj-launch p{color:#ffe598}
+.mj-launch button.mj-start{position:relative;overflow:hidden;gap:42px;font-weight:900;font-size:clamp(17px,1.5vw,27px);padding:13px 30px;border-radius:14px;border:1px solid #fff1b1;background:linear-gradient(120deg,#ffe99c,#ffda63 40%,#ffcb3f);color:#12183b;box-shadow:0 4px #bc8417,0 10px 28px #05081570}
+.mj-start:before{content:'';position:absolute;inset:0;background:linear-gradient(112deg,transparent 30%,#fff8,transparent 70%);transform:translateX(-105%)}
+.mj-start:hover:before,.mj-start:focus-visible:before{transform:translateX(105%);transition:transform .65s}
+.mh button.mj-resume{padding:6px 0;gap:12px;text-align:right;background:none;border:0;color:#ffe393;font-size:15px;max-width:90vw}
+.mj-resume small{display:block;color:#d0d7f1;font-size:13px;overflow-wrap:anywhere}
+.mj-phone button.mj-resume{margin:15px auto;display:flex}
+.mj-chapters{grid-area:2/1/3/3;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:4svh 0 0;gap:1vw}
+.mj-chapters button{position:relative;border:1px solid #adbfff35;border-radius:15px;background:linear-gradient(115deg,#2f3c78e6,#131b42f2);padding:2svh 1.3vw;gap:1vw;font:800 clamp(14px,1.25vw,23px)/1.4 Cairo,sans-serif;text-align:right;justify-content:flex-start}
+.mj-chapters small{font:800 1.55em Rubik,sans-serif;color:#ffda63}
+.mj-chapters em{display:block;color:#b7c3ee;font:600 .78em Cairo,sans-serif}
+.mj-chapters button svg{margin-inline-start:auto;width:13px;color:#cfd8ff}
+.mj-chapters button:hover,.mj-chapters button:focus-visible{border-color:#ffdc7a;transform:translateY(-4px)}
+.mj-preview video{width:100%;margin-top:14px}
+@media(prefers-reduced-motion:no-preference){
+ .mj-ticks{animation:mjTime 36s linear infinite}
+ @keyframes mjTime{to{transform:rotate(360deg)}}
+}
+@media(max-width:760px){
+ .mj-lobby nav{padding:14px 10px;gap:4px}
+ .mj-lobby nav button.mj-code{top:14px;left:12px}
+ .mj-lobby .mj-code img{width:76px}
+ .mj-opening{display:flex;flex-direction:column;justify-content:center;padding:115px 12px 20px;gap:24px}
+ .mj-dial{width:min(63vw,31svh)}
+ .mj-center{text-align:center;padding:0}
+ .mj-opening-title h1{font-size:clamp(28px,8vw,48px);margin:5px 0 18px}
+ .mj-opening-title h1 br{display:none}
+ .mj-opening-title strong{display:inline-block}
+ .mj-opening-title p{justify-content:center;font-size:14px}
+ .mj-launch{align-items:center}
+ .mj-launch button.mj-start{padding:9px 24px}
+ .mj-chapters{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:2svh 0 0;width:100%}
+ .mj-chapters button{flex:0 0 31.8%;padding:10px 2px;gap:5px;justify-content:center;font-size:clamp(12px,3.35vw,16px)}
+ .mj-chapters small{font-size:1.1em}
+ .mj-chapters button svg{display:none}
+}

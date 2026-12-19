@@ -1,7 +1,10 @@
+import {Emblem} from "../maher/Emblem";
+import {NightCup} from './NightCup';
+import { GameLogo } from './GameLogo';
 import { GameWheel } from './GameWheel';
 import { PlatformGameMascot } from './PlatformGameMascot';
 import { useState } from 'react';
-import { BookOpen, DoorOpen, FileText, FolderArchive, Play, X, Zap, Timer, ArrowLeft } from 'lucide-react';
+import { BookOpen, DoorOpen, FileText, FolderArchive, Play, X, Timer, ArrowLeft } from 'lucide-react';
 import { soundFX } from '../utils/sound';
 import { ChallengeArena, type ChallengeArenaProps } from './ChallengeArena';
 import { TopNavHeader } from './TopNavHeader';
@@ -16,19 +19,22 @@ interface TitleScreenProps {
   onToggleSound: () => void;
 }
 
-const THIRTY_URL = 'https://three0s-guai.onrender.com/';
-const KHALF_URL = 'https://without-us.onrender.com/';
+// Explicit loopback preview only. Production keeps the configured HTTPS origins.
+const localGames = import.meta.env.DEV && ['localhost','127.0.0.1'].includes(location.hostname)
+  && new URLSearchParams(location.search).get('preview') === 'local';
+const THIRTY_URL = localGames ? 'http://localhost:5320/' : 'https://three0s-guai.onrender.com/';
+const KHALF_URL = localGames ? 'http://localhost:5313/' : 'https://without-us.onrender.com/';
 function getCodenamesUrl(): string | null {
   try {
     const url = new URL(import.meta.env.VITE_CODENAMES_URL || 'https://codenames-cpjc.onrender.com/');
     return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
-const CODENAMES_URL = getCodenamesUrl();
+const CODENAMES_URL = localGames ? 'http://localhost:5312/' : getCodenamesUrl();
 function getHoroufUrl(): string | null {
   try {const url=new URL(import.meta.env.VITE_HOROUF_URL||'https://horouf-1.onrender.com/');return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;} catch{return null;}
 }
-const HOROUF_URL=getHoroufUrl();
+const HOROUF_URL = localGames ? 'http://localhost:5311/' : getHoroufUrl();
 
 export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLibrary, onOpenSavedMatches, soundEnabled, onToggleSound }: TitleScreenProps) {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
@@ -77,36 +83,36 @@ export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLi
         onHome={() => window.scrollTo({top:0,behavior:'auto'})} onStartQuick={onStartQuick}
         onOpenPdfStudio={onOpenPdfStudio} onOpenLibrary={onOpenLibrary} onOpenSavedMatches={onOpenSavedMatches} />
       <main className="platform-wrap">
-        <div className="platform-heading"><div><h1>شو نلعب الليلة؟</h1><p>اختار لعبتك، جمّع فريقك، وابدأ التحدي.</p></div><a className="platform-challenge-jump" href="#challenge-arena" onClick={()=>soundFX.playNavigate()}><Zap size={16}/> ساحة التحدي</a></div>
-        <GameWheel games={[
+        <GameWheel extra={<NightCup links={{
+          'يمكن هاي':'/?autostart=1&cup=1','تحدي 30 ثانية':THIRTY_URL,'خلف خلاف':KHALF_URL,
+          'كود نيمز':CODENAMES_URL,'حروف النخبة':HOROUF_URL,'خط مشبوه':'/?drawing=1','هات كلمة':'/?words=1','الماهر':'/?maher=1'
+        }}/>} games={[
           {
-            name: 'يمكن هاي', color: '#ffce46', description: 'فرق، وفئات، ومنافسة على شاشة واحدة.',
-            art: (<div className="wheel-quiz" aria-hidden="true">
-              {[200,400,600].map(points => <div key={points}><b/><span>200</span><span>400</span><span>600</span><b/></div>)}
-            </div>),
+            name: 'يمكن هاي', color: '#ffce46', description: "بتضمن الـ200 ولا بتغامر بالـ600؟",
+            art: <GameLogo variant="badge"/>,
             actions: (<><button type="button" className="platform-btn platform-btn-purple" onClick={() => click(onStartQuick)}><Play size={17} fill="currentColor"/> ابدأ اللعب</button>
                 <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowHowToPlay(true))}>كيف تلعب؟</button></>),
           },
           {
-            name: 'تحدي 30 ثانية', color: '#b395fe', description: 'يا بتبدع… يا بتتلبّك!',
+            name: 'تحدي 30 ثانية', color: '#b395fe', description: "قدّيش بتلحق تجاوب بنص دقيقة؟",
             art: (<img className="platform-clock" src="/brand/games/30s-stopwatch.svg" alt="" width={520} height={500} decoding="async"/>),
             actions: (<><a href={THIRTY_URL} className="platform-btn platform-btn-yellow" onClick={() => soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>
                 <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowThirtyRules(true))}>كيف تلعب؟</button></>),
           },
           {
-            name: 'خلف خلاف', color: '#73dbb4', description: 'الكل عارف السالفة… إلا واحد!',
+            name: 'خلف خلاف', color: '#73dbb4', description: "مين الوحيد اللي ما بعرف الكلمة؟",
             art: (<img className="platform-suspect" src="/brand/games/khalf-mascot.svg" alt="" width={280} height={260} decoding="async" loading="lazy"/>),
             actions: (<><a href={KHALF_URL} className="platform-btn platform-btn-yellow" onClick={() => soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>
                 <button type="button" className="platform-btn platform-btn-cream" onClick={() => click(() => setShowKhalfRules(true))}>كيف تلعب؟</button></>),
           },
           {
-            name: 'كود نيمز', color: '#fa827d', description: 'كلمة وحدة… وراها سر!',
-            art: (<img src="/brand/games/codenames-logo.svg" alt="" width={500} height={112} loading="lazy" decoding="async"/>),
+            name: 'كود نيمز', color: '#fa827d', description: "تلميح واحد لأكثر من كلمة",
+            art: (<div className="wheel-spies"><span/><span/><span/><img src="/brand/games/codenames-logo.svg" alt="" width={500} height={112}/></div>),
             actions: (<>{CODENAMES_URL ? <a href={CODENAMES_URL} className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a> : <button type="button" className="platform-btn platform-btn-yellow" disabled>بانتظار رابط النشر</button>}
                 <button type="button" className="platform-btn platform-btn-cream" onClick={()=>click(()=>setShowCodeRules(true))}>كيف تلعب؟</button></>),
           },
           {
-            name: 'حروف النخبة', color: '#78d9ff', description: 'حرف بيفرق… ومسار بيفوز!',
+            name: 'حروف النخبة', color: '#78d9ff', description: "وصّل طرفَي اللوحة قبل خصمك",
             art: (<svg viewBox="0 0 220 155" width="220" height="155">
               {['ح','ر','و','ف','ن','خ','ب','ة','س','م','ع','ك','ل','ق','ت'].map((letter,i)=>{
                 const x=22+(i%5)*39+(Math.floor(i/5)%2)*19.5,y=29+Math.floor(i/5)*45;
@@ -117,14 +123,18 @@ export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLi
             actions: (<>{HOROUF_URL?<a href={HOROUF_URL} className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a>:<button type="button" className="platform-btn platform-btn-yellow" disabled>بانتظار رابط النشر</button>}<button type="button" className="platform-btn platform-btn-cream" onClick={()=>click(()=>setShowHoroufRules(true))}>كيف تلعب؟</button></>),
           },
           {
-            name: 'خط مشبوه', color: '#f79ccc', description: 'خطّك بفضحك!',
+            name: 'خط مشبوه', color: '#f79ccc', description: "مين برسم من غير ما يعرف الكلمة؟",
             art: (<PlatformGameMascot game="drawing"/>),
             actions: (<><a href="/?drawing=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?drawing=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></>),
           },
           {
-            name: 'هات كلمة', color: '#88abff', description: 'حرف واحد… والكل مستعجل!',
+            name: 'هات كلمة', color: '#88abff', description: "نفس الحرف لكل الخانات",
             art: (<PlatformGameMascot game="words"/>),
             actions: (<><a href="/?words=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?words=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></>),
+          },{
+            name: 'الماهر', color: '#efc45c', description: 'مسابقة في حفظ القرآن الكريم',
+            art: <Emblem/>,
+            actions: (<><a href="/?maher=1" className="platform-btn platform-btn-yellow" onClick={()=>soundFX.playClick()}><Play size={16} fill="currentColor"/> ابدأ اللعب</a><a href="/?maher=1&rules=1" className="platform-btn platform-btn-cream">كيف تلعب؟</a></>),
           }
         ]} />
         <section className="wheel-tools">
@@ -136,7 +146,7 @@ export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLi
           </aside>
           <section className="platform-tools" aria-label="أدوات يمكن هاي">
             <h2>أدوات يمكن هاي</h2>
-            <button type="button" disabled={warmingGames} onClick={() => click(() => { void prepareGames(); })}><Zap size={21}/><span>{warmingGames ? 'جاري تجهيز الألعاب…' : 'جهّز الألعاب للجلسة'}</span><ArrowLeft size={16}/></button>
+            <button type="button" disabled={warmingGames} onClick={() => click(() => { void prepareGames(); })}><span>{warmingGames ? 'جاري تجهيز الألعاب…' : 'جهّز الألعاب للجلسة'}</span><ArrowLeft size={16}/></button>
             <p role="status" className="text-sm px-2 py-1">{warmupMessage || 'استخدمه قبل بدء الجلسة لتقليل انتظار تشغيل السيرفرات المجانية.'}</p>
             <button type="button" onClick={() => click(onOpenPdfStudio)}><FileText size={21}/><span>حوّل درس PDF</span><ArrowLeft size={16}/></button>
             <button type="button" onClick={() => click(onOpenLibrary)}><BookOpen size={21}/><span>بنك الأسئلة</span><ArrowLeft size={16}/></button>
@@ -144,7 +154,7 @@ export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLi
           </section>
         </section>
       </main>
-      <ChallengeArena {...challenge} onStartQuick={()=>click(onStartQuick)} onOpenPdfStudio={()=>click(onOpenPdfStudio)} onOpenSavedMatches={()=>click(onOpenSavedMatches)} onJoin={()=>click(()=>{setJoinError('');setShowJoin(true);})} gameUrls={{thirty:THIRTY_URL,khalf:KHALF_URL,codenames:CODENAMES_URL,horouf:HOROUF_URL,drawing:'/?drawing=1',words:'/?words=1'}}/>
+      <ChallengeArena {...challenge} onStartQuick={()=>click(onStartQuick)} onOpenPdfStudio={()=>click(onOpenPdfStudio)} onOpenSavedMatches={()=>click(onOpenSavedMatches)} onJoin={()=>click(()=>{setJoinError('');setShowJoin(true);})} gameUrls={{thirty:THIRTY_URL,khalf:KHALF_URL,codenames:CODENAMES_URL,horouf:HOROUF_URL,drawing:'/?drawing=1',words:'/?words=1',maher:'/?maher=1'}}/>
       <footer className="platform-footer"><span>يمكن هاي · لعبة أسئلة ومسابقات جماعية مجانية بالعربي</span><p style={{margin:'6px 12px 0'}}>اختار فئاتك ونافس أصدقاءك بأسئلة 200 و400 و600 نقطة. لعبة مستقلة لمحبي سين جيم وشنص، ضمن ساحة ألعاب يمكن هاي.</p><nav aria-label="أدلة الألعاب" style={{display:'flex',flexWrap:'wrap',justifyContent:'center',gap:'12px',marginTop:'10px'}}><a href="/games/quiz/" style={{color:'inherit',textDecoration:'underline'}}>طريقة لعب يمكن هاي</a><a href="/games/30-seconds/" style={{color:'inherit',textDecoration:'underline'}}>طريقة لعب تحدي الثلاثين</a><a href="/games/khalf-khilaf/" style={{color:'inherit',textDecoration:'underline'}}>طريقة لعب خلف خلاف</a><a href="/games/codenames/" style={{color:'inherit',textDecoration:'underline'}}>طريقة لعب كود نيمز</a><a href="/games/horouf/" style={{color:'inherit',textDecoration:'underline'}}>طريقة لعب حروف النخبة</a></nav></footer>
       {showJoin && <div className="platform-modal" role="dialog" aria-modal="true" aria-label="الانضمام لغرفة" onClick={() => setShowJoin(false)}>
         <form className="game-card-frame rounded-3xl p-6 w-full max-w-sm space-y-4" onClick={e => e.stopPropagation()} onSubmit={e => {e.preventDefault();join();}}>
