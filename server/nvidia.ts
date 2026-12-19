@@ -22,8 +22,8 @@ function collect(value:unknown, parts:Part[]) {
 let busy = 0;
 const queue:Array<()=>void> = [];
 async function limited<T>(task:()=>Promise<T>) {
-  if (busy >= 3) {
-    if (queue.length>=12) throw new Error('NVIDIA: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
+  if (busy >= 1) {
+    if (queue.length>=24) throw new Error('NVIDIA: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
     await new Promise<void>(resolve=>queue.push(resolve));
   } else busy++;
   try { return await task(); }
@@ -40,19 +40,42 @@ async function complete(system:string, content:string|Part[], json:boolean, toke
     ...(json ? {response_format:{type:'json_object'}} : {}),
   });
   if (Buffer.byteLength(body)>20_000_000) throw new Error('NVIDIA: حجم الصور كبير. قسّم الملف أو خفّض دقة الصور.');
-  for (let n=0;n<3;n++) {
+  for (let attempt=0; attempt<4; attempt++) {
     const res=await fetch(endpoint, {
       method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body,
-    }).catch(()=>{throw new Error('NVIDIA: تعذر الاتصال بالمحرك. أعد المحاولة.');});
+    }).catch((err: unknown)=>{
+      const detail=err instanceof Error && err.name==='TimeoutError' ? 'انتهت مهلة الاتصال.' : 'تعذر الوصول إلى نقطة NVIDIA.';
+      throw new Error('NVIDIA: '+detail+' أعد المحاولة.');
+    });
     if (!res.ok) {
-      await res.body?.cancel();
-      if (n<2 && timeout>=30000 && [502,503,504].includes(res.status)) {
-        await new Promise(r=>setTimeout(r,1000*(n+1))); continue;
+      const status=res.status;
+      const requestId=res.headers.get('x-request-id') || res.headers.get('request-id') || '';
+      const retryHeader=res.headers.get('retry-after');
+      const raw=await res.text().catch(()=> '');
+      let providerMessage='';
+      try {
+        const parsed=JSON.parse(raw) as {error?:{message?:string}|string;message?:string};
+        providerMessage=typeof parsed.error==='string'?parsed.error:
+          typeof parsed.error?.message==='string'?parsed.error.message:
+          typeof parsed.message==='string'?parsed.message:'';
+      } catch { providerMessage=raw.slice(0,240).replace(/\s+/g,' ').trim(); }
+      if (attempt<3 && [502,503,504].includes(status)) {
+        const retrySeconds=retryHeader ? (Number.isFinite(Number(retryHeader)) ? Number(retryHeader) :
+          Math.max(0,(Date.parse(retryHeader)-Date.now())/1000)) : 0;
+        const backoffSeconds=Math.min(15,2**(attempt+1));
+        const delayMs=Math.min(30_000,Math.max(backoffSeconds*1000,retrySeconds*1000));
+        await new Promise(resolve=>setTimeout(resolve,delayMs));
+        continue;
       }
-      const reason = res.status===429 ? 'بلغت الحصة المؤقتة. انتظر قليلًا.' :
-        [401,403].includes(res.status) ? 'تحقق من صلاحية المفتاح على الخادم.' : 'تعذر إتمام الطلب.';
-      throw new Error('NVIDIA: '+reason+' ('+res.status+')');
+      const reason = status===429 ? 'بلغت الحصة المؤقتة أو حد الطلبات. انتظر قليلًا.' :
+        [401,403].includes(status) ? 'رفضت NVIDIA بيانات الاعتماد. تحقق من صلاحية المفتاح ونطاقه.' :
+        status===503 ? 'خدمة NVIDIA غير متاحة حاليًا بعد إعادة المحاولة.' :
+        [502,504].includes(status) ? 'بوابة NVIDIA لم تكمل الطلب بعد إعادة المحاولة.' :
+        'رفضت NVIDIA الطلب.';
+      const safeDetail=providerMessage ? ' تفاصيل المزود: '+providerMessage.slice(0,240) : '';
+      const trace=requestId ? ' (request-id: '+requestId+')' : '';
+      throw new Error('NVIDIA: '+reason+' (HTTP '+status+')'+safeDetail+trace);
     }
     const result = await res.json().catch(()=>null) as {choices?:{message?:{content?:string};finish_reason?:string}[]}|null;
     const choice = result?.choices?.[0];
