@@ -1,3 +1,4 @@
+import { nvidiaConfigured, nvidiaLesson, nvidiaModel } from './nvidia';
 import { usePaidPdfBridge, paidPdfBridgeConfigured, paidPdfBridge } from './paidPdfBridge';
 import {
   GoogleGenAI,
@@ -14,12 +15,19 @@ import {
   isUnsupportedThinkingError,
   safeParseJsonResponse,
 } from './geminiHelpers';
-// The PDF studio uses the same Gemini model as Nashmi by default.
+// Keep the existing providers available for installations without NVIDIA.
 // Direct provider calls avoid relaying large PDF/image payloads through a game server.
 export const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
 export const FALLBACK_GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-2.5-flash'];
 
+export function lessonProvider() {
+  if (nvidiaConfigured()) return {provider:'nvidia', model:nvidiaModel()};
+  if (usePaidPdfBridge()) return {provider:'openai', model:'gpt-6-luna'};
+  return {provider:'gemini', model:PRIMARY_GEMINI_MODEL};
+}
+
 export function pdfGeminiConfigured(): boolean {
+  if (nvidiaConfigured()) return true;
   if(usePaidPdfBridge()) return paidPdfBridgeConfigured();
   return Boolean(process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
 }
@@ -90,6 +98,7 @@ async function callGeminiRemoteOnly(params: {
   contents: GenerateContentParameters['contents'];
   config: GenerateContentConfig;
 }): Promise<string | undefined> {
+  if (nvidiaConfigured()) return nvidiaLesson(params);
   if(usePaidPdfBridge()) return paidPdfBridge(params);
   const seen = new Set<string>();
   const attempts: Array<{ model: string; apiVersion: 'v1beta' | 'v1' }> = [];
@@ -191,7 +200,7 @@ export async function generateStructuredJsonWithFallback<T>(params: {
     return safeParseJsonResponse<T>(rawText, params.contextLabel);
   } catch (err) {
     // Never log provider credentials or uploaded document content.
-    console.warn('[geminiClient] structured generation failed:', params.contextLabel);
+    console.warn('[lesson] structured generation failed', lessonProvider().provider);
     if (isQuotaError(err)) throw err;
     throw new Error(formatGeminiError(err));
   }

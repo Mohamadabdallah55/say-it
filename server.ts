@@ -47,9 +47,10 @@ import {
   type ClientRenderedPageRef,
 } from './server/pdfExtractorService';
 import { probePyMuPdf } from './server/pymupdfBridge';
-import { PRIMARY_GEMINI_MODEL, pdfGeminiConfigured } from './server/geminiClient';
+import { lessonProvider, pdfGeminiConfigured } from './server/geminiClient';
 import { requirePaidPdfStaff } from './server/paidPdfStaff';
-import { usePaidPdfBridge } from './server/paidPdfBridge';
+import { nvidiaConfigured } from './server/nvidia';
+import { sharedNashmiConfigured } from './server/sharedNashmi';
 import {
   formatGeminiError,
   isQuotaError,
@@ -86,7 +87,7 @@ const PORT =
       : 3000;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 24 },
+  limits: { fileSize: 25 * 1024 * 1024, files: 24, fieldSize: 16 * 1024 * 1024, fields: 4 },
 });
 
 async function startServer() {
@@ -156,7 +157,7 @@ async function startServer() {
 
   // Health checks must not spawn Python or contact any AI model.
   app.get('/api/health', (_req, res) => {
-    res.json({ok:true,service:'yemken-hay',version:2,aiConfigured:pdfGeminiConfigured(),aiModel:usePaidPdfBridge()?'gpt-6-luna':PRIMARY_GEMINI_MODEL,aiProvider:usePaidPdfBridge()?'openai':'gemini'});
+    res.json({ok:true,service:'yemken-hay',version:2,aiConfigured:pdfGeminiConfigured(),aiModel:lessonProvider().model,aiProvider:lessonProvider().provider});
   });
 
   const pdfAiStatus = async (_req: express.Request, res: express.Response) => {
@@ -164,13 +165,13 @@ async function startServer() {
     const extraction = await probePyMuPdf().catch(() => null);
     const configured = pdfGeminiConfigured();
     res.json({
-      engine: configured ? 'gemini' : 'unavailable',
+      engine: configured ? lessonProvider().provider : 'unavailable',
       configured,
-      selectedTextModel: configured ? PRIMARY_GEMINI_MODEL : null,
-      selectedVisionModel: configured ? PRIMARY_GEMINI_MODEL : null,
+      selectedTextModel: configured ? lessonProvider().model : null,
+      selectedVisionModel: configured ? lessonProvider().model : null,
       pymupdfAvailable: Boolean(extraction?.available),
       pymupdfVersion: extraction?.pymupdfVersion,
-      message: configured ? (usePaidPdfBridge()?'استوديو PDF يستخدم ميزانية يزن المشتركة':'استوديو PDF يستخدم Gemini مباشرة') : 'أضف GEMINI_API_KEY إلى إعدادات Render لخادم يمكن هاي.',
+      message: configured ? 'محرك الدروس مهيّأ على الخادم' : 'محرك الدروس غير مهيّأ على الخادم.',
     });
   };
   app.get('/api/pdf/ai-status', pdfAiStatus);
@@ -698,10 +699,10 @@ async function startServer() {
     }
   });
 
-  // --- Nashmi assistant (separate from PDF/local AI) ---
+  // --- Yazan assistant ---
   app.get('/api/assistant/status', (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ configured: Buffer.byteLength(process.env.NASHMI_SHARED_SECRET || '') >= 32, provider: 'nashmi_gemini', ollamaFallback: false });
+    res.json({ configured: sharedNashmiConfigured(), provider: nvidiaConfigured() ? 'nvidia' : 'nashmi_gemini', ollamaFallback: false });
   });
   app.post('/api/assistant/chat', async (req, res) => {
     try {
@@ -710,7 +711,7 @@ async function startServer() {
         history?: AssistantChatMessage[];
         roomContext?: AssistantRoomContextInput;
       };
-      if (!message || !message.trim()) {
+      if (typeof message!=='string' || !message.trim() || message.length>3000 || (history && !Array.isArray(history))) {
         return res.status(400).json({ error: 'يرجى كتابة سؤالك أولًا.' });
       }
       const result = await askGameAssistant({ message, history, roomContext });

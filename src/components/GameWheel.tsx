@@ -6,7 +6,7 @@ import { closestTurn, wheelStep, wheelShot } from './wheelMotion';
 
 type WheelGame = { name: string; color: string; description: string; art: ReactNode; actions: ReactNode };
 
-const washes = ['#20505e','#4e2891','#076354','#931638','#154c92','#852759','#293b94','#142e57'];
+const washes = ['#ffda49','#4e2891','#076354','#931638','#154c92','#852759','#293b94','#142e57'];
 const highlights: Record<string, string> = {
   'يمكن هاي': 'كل فريق بيختار فئة وقيمة السؤال بدوره. الفريق اللي بيجمع نقاط أكثر بيفوز.',
   'تحدي 30 ثانية': 'معك نص دقيقة. كم سؤال بتجاوب صح قبل ما يخلص الوقت؟',
@@ -266,10 +266,10 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
         }
       }}>
       <div className="wheel-atmosphere" aria-hidden="true">
-        {games.map((game,i) => <div key={game.name} className="wheel-wash"
+        {games.map((game,i) => <div key={game.name} className="wheel-wash" data-scene={i}
           style={{'--wash': washes[i], opacity: selected===i ? 1 : 0} as CSSProperties}/>)}
         <canvas className="wheel-depth"/>
-        <Signal tint={selected===0 ? '#73ffe1' : current.color} scene={selected}/>
+        <Signal tint={selected===0 ? '#8331ac' : current.color} scene={selected}/>
         <div className="wheel-rays">
           {Array.from({length:54},(_,i)=><i key={i} style={{transform:`rotate(${i*360/54}deg) translateY(${18+i%6}vmin)`,height:(3+(i*13)%19)+'vmin'}}/>)}
         </div>

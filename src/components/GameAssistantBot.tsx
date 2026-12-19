@@ -1,3 +1,4 @@
+import './yazan.css';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Loader2, RotateCcw, Scale, Send, X, XCircle } from 'lucide-react';
@@ -8,7 +9,7 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
-  provider?: 'nashmi_gemini' | 'local_guide' | 'unavailable';
+  provider?: 'nvidia' | 'nashmi_gemini' | 'local_guide' | 'unavailable';
 }
 
 interface AssistantTeamSummary {
@@ -29,18 +30,15 @@ interface GameAssistantBotProps {
   triggerVariant?: 'pill' | 'icon';
 }
 
-function NashmiMascotSvg({ className = 'w-6 h-6' }: { className?: string }) {
-  return <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-    <path d="M32 5C16.5 5 6 15.8 6 29.8c0 7.1 3 13.4 8 17.8L10 57l11.2-4.6c3.3 1.2 7 1.8 10.8 1.8 15.5 0 26-10.8 26-24.4C58 15.8 47.5 5 32 5Z" fill="#874CF5" stroke="#29183E" strokeWidth="3.5" strokeLinejoin="round"/>
-    <path d="m32 13 4.8 9.2 10.2 1.6-7.3 7.3 1.7 10.2L32 36.6l-9.4 4.7 1.7-10.2-7.3-7.3 10.2-1.6Z" fill="#FFE45A" stroke="#29183E" strokeWidth="2.8" strokeLinejoin="round"/>
-    <path d="M22.5 19.5c3-2.8 16-2.8 19 0" fill="none" stroke="#DC2626" strokeWidth="3.6" strokeLinecap="round"/>
-    <path d="M23.5 17.6c2.7-2.2 14.3-2.2 17 0" fill="none" stroke="#29183E" strokeWidth="2.8" strokeLinecap="round"/>
-    <circle cx="26" cy="27" r="4.2" fill="#fff9e9" stroke="#29183e" strokeWidth="2"/><circle cx="38" cy="27" r="4.2" fill="#fff9e9" stroke="#29183e" strokeWidth="2"/>
-    <path d="M30.2 27h3.6" stroke="#29183e" strokeWidth="2"/>
-    <circle cx="26" cy="27" r="1.9" fill="#29183e"/><circle cx="38" cy="27" r="1.9" fill="#29183e"/>
-    <path d="M28 33q4 4 8 0" fill="none" stroke="#29183e" strokeWidth="2" strokeLinecap="round"/>
-  </svg>;
+function Yazan({className=''}:{className?:string}) {
+  return <img src="/brand/yazan.png" width={64} height={64} alt="" className={className} />;
 }
+
+const suggestions=[
+  ['حساب النقاط','كيف تعمل اللوحة وحساب النقاط في يمكن هاي؟'],
+  ['شرح البطاقات','شو وظائف البطاقات الخاصة مثل الحفرة وإجابتان ونقاط مضاعفة؟'],
+  ['التمثيل الصامت','كيف يشتغل تحدي التمثيل الصامت ووضع الفئات؟'],
+];
 
 const DEFAULT_TEAMS: AssistantTeamSummary[] = [
   { id: 'team_1', name: 'الفريق الأول', color: '#E11D48' },
@@ -50,7 +48,7 @@ const DEFAULT_TEAMS: AssistantTeamSummary[] = [
 const INITIAL_GREETING: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  text: 'هلا بالنشامى! أنا يزن، مساعد ألعاب يمكن هاي. اسألوني عن القوانين والبطاقات، وإذا اختلفتوا على إجابة بساعدكم بتحكيمها!',
+  text: 'أهلًا، أنا يزن! اسألني عن قوانين اللعب والبطاقات. وإذا اختلفتوا على إجابة، افتحوا التحكيم وبنراجعها سوا.',
 };
 
 export const GameAssistantBot = memo(function GameAssistantBot({
@@ -77,12 +75,13 @@ export const GameAssistantBot = memo(function GameAssistantBot({
   const [judging, setJudging] = useState(false);
   const [judgeError, setJudgeError] = useState<string | null>(null);
   const [judgeVerdict, setJudgeVerdict] = useState<JudgeVerdict | null>(null);
-  const [judgeProvider, setJudgeProvider] = useState<'nashmi_gemini' | 'local_judge' | null>(null);
+  const [judgeProvider, setJudgeProvider] = useState<'nvidia' | 'nashmi_gemini' | 'local_judge' | null>(null);
 
   const chatPending = useRef(false);
   const judgePending = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   const orderedTeams = useMemo(() => {
     const base = teams && teams.length >= 2 ? teams : DEFAULT_TEAMS;
@@ -105,7 +104,7 @@ export const GameAssistantBot = memo(function GameAssistantBot({
     if (open && viewMode === 'chat' && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [open, viewMode, messages]);
+  }, [open, viewMode, messages, sending, error]);
 
   useEffect(() => {
     setJudgeVerdict(null);
@@ -114,11 +113,11 @@ export const GameAssistantBot = memo(function GameAssistantBot({
 
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const dialog=dialogRef.current!;
+    dialog.showModal();
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    return ()=>{dialog.close();document.body.style.overflow=overflow;};
   }, [open]);
 
   const sendMessage = async (textOverride?: string) => {
@@ -167,6 +166,7 @@ export const GameAssistantBot = memo(function GameAssistantBot({
       ]);
       soundFX.playClick();
     } catch (err) {
+      if (!textOverride) setInput(draft=>draft || text);
       setError(err instanceof Error ? err.message : 'تعذر التواصل مع المساعد.');
     } finally {
       chatPending.current = false;
@@ -203,7 +203,7 @@ export const GameAssistantBot = memo(function GameAssistantBot({
           customExpectedAnswer: !hasActiveRoomRound ? customExpectedAnswer.trim() || undefined : undefined,
         }),
       });
-      const data = (await res.json()) as { verdict?: JudgeVerdict; error?: string; provider?: 'nashmi_gemini' | 'local_judge' };
+      const data = (await res.json()) as { verdict?: JudgeVerdict; error?: string; provider?: 'nvidia' | 'nashmi_gemini' | 'local_judge' };
       if (!res.ok || !data.verdict) {
         throw new Error(data.error || 'تعذر تحكيم الإجابة حاليًا.');
       }
@@ -243,191 +243,63 @@ export const GameAssistantBot = memo(function GameAssistantBot({
               }`
         }
       >
-        <NashmiMascotSvg className={triggerVariant === 'icon' ? 'w-5 h-5' : compact ? 'w-5 h-5' : 'w-6 h-6'} />
+        <Yazan className={triggerVariant === 'icon' ? 'w-8 h-8' : 'w-7 h-7'} />
         {triggerVariant !== 'icon' && <span>يزن الحكم</span>}
       </button>
 
       {open &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            dir="rtl"
-            className="fixed inset-0 z-[9999] bg-[#1F112E]/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="nabeeh-modal-title"
-            onClick={() => setOpen(false)}
+          <dialog
+            ref={dialogRef} dir="rtl" className="yazan-dialog" data-testid="nabeeh-modal"
+            aria-labelledby="nabeeh-modal-title" onCancel={()=>setOpen(false)}
+            onClick={e=>{if(e.target===e.currentTarget)setOpen(false)}}
           >
-            <div
-              data-testid="nabeeh-modal"
-              className="w-full max-w-[600px] sm:min-h-[470px] rounded-[28px] border-[3px] border-[#1F112E] bg-[#FFF8EA] shadow-[0_14px_40px_rgba(31,17,46,0.34)] overflow-hidden flex flex-col max-h-[90vh]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Clean Header Matching Reference */}
-              <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-3 bg-[#FFF8EA]">
-                <div className="flex items-center gap-3 min-w-0">
-                  <NashmiMascotSvg className="w-8 h-8 shrink-0" />
-                  <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
-                    <h2
-                      id="nabeeh-modal-title"
-                      className="font-display font-black text-xl text-[#1F112E] leading-tight"
-                    >
-                      {viewMode === 'judge' ? 'حكّم الإجابة' : 'يزن'}
-                    </h2>
-                    {viewMode === 'judge' ? (
-                      <button
-                        type="button"
-                        data-testid="back-to-chat-btn"
-                        onClick={() => {
-                          soundFX.playClick();
-                          setViewMode('chat');
-                        }}
-                        className="text-xs sm:text-sm font-bold text-[#1F112E]/70 underline underline-offset-4 hover:text-[#63349B] cursor-pointer"
-                      >
-                        رجوع للدردشة
-                      </button>
-                    ) : (
-                      <span className="text-xs sm:text-sm font-bold text-[#1F112E]/60">
-                        مساعد يمكن هاي · Gemini
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="إغلاق المساعد"
-                  className="w-10 h-10 rounded-xl border-2 border-[#1F112E] bg-white hover:bg-[#FFF2CD] text-[#1F112E] flex items-center justify-center shrink-0 cursor-pointer shadow-[0_2px_0_#1F112E] transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+            <div className="yazan-shell">
+              <header className="yazan-head">
+                <Yazan className="yazan-portrait"/>
+                <div><h2 id="nabeeh-modal-title">يزن</h2><p>مساعدك وحَكَم المباراة</p></div>
+                {viewMode==='chat' && messages.length>1 &&
+                  <button type="button" aria-label="محادثة جديدة" title="محادثة جديدة" disabled={sending}
+                    onClick={()=>{setMessages([INITIAL_GREETING]);setInput('');setError(null);inputRef.current?.focus()}}>
+                    <RotateCcw size={18}/>
+                  </button>}
+                <button type="button" onClick={()=>setOpen(false)} aria-label="إغلاق المساعد"><X size={21}/></button>
+              </header>
+              <div className="yazan-tabs">
+                <button type="button" data-testid="back-to-chat-btn" aria-pressed={viewMode==='chat'}
+                  onClick={()=>setViewMode('chat')}>المحادثة</button>
+                <button type="button" data-testid="open-judge-mode-btn" aria-pressed={viewMode==='judge'}
+                  onClick={()=>{soundFX.playClick();setViewMode('judge')}}><Scale size={18}/> حكّم الإجابة</button>
               </div>
-
-              {viewMode === 'judge' && judgeVerdict && judgeProvider && <div className="px-6 pb-2 text-xs font-bold text-[#63349B]" role="status">{judgeProvider === 'nashmi_gemini' ? 'التحكيم: يزن · Gemini' : 'التحكيم: محلي — بدون Ollama'}</div>}
+              {viewMode === 'judge' && judgeVerdict && judgeProvider &&
+                <div className="yazan-origin" role="status">{judgeProvider==='local_judge'?'تحكيم محلي':'تحكيم يزن'}</div>}
               {viewMode === 'chat' ? (
                 <>
-                  {/* Messages & Quick Action Chips */}
-                  <div
-                    ref={scrollRef}
-                    className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-[#FFF8EA]"
-                  >
-                    {messages.map((msg) => (
-                      <div
-                        key={msg.id}
-                        className={`flex items-end gap-2 ${
-                          msg.role === 'user' ? 'justify-end' : 'justify-start'
-                        }`}
-                      >
-                        {msg.role === 'assistant' && (
-                          <NashmiMascotSvg className="w-6 h-6 shrink-0 mb-0.5 hidden sm:block" />
-                        )}
-                        {msg.role === 'assistant' ? (
-                          <div className="max-w-[90%] bg-white border-2 border-[#1F112E] rounded-2xl rounded-br-sm px-4 py-3 text-sm sm:text-[15px] font-bold leading-relaxed text-[#1F112E] whitespace-pre-wrap shadow-[0_2px_0_rgba(31,17,46,0.12)]">
-                            {msg.text}
-                            {msg.provider && <div className="mt-2 pt-1 border-t border-black/10 text-[11px] text-[#63349B]">{msg.provider === 'nashmi_gemini' ? 'المحرك: يزن · Gemini' : msg.provider === 'local_guide' ? 'مرشد محلي فوري — بدون AI' : 'يزن غير متاح — لم يُستخدم Ollama'}</div>}
-                          </div>
-                        ) : (
-                          <div className="max-w-[85%] bg-[#63349B] text-white border-2 border-[#1F112E] rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm font-bold leading-relaxed whitespace-pre-wrap shadow-[0_2px_0_#1F112E]">
-                            {msg.text}
-                          </div>
-                        )}
+                  <div ref={scrollRef} className="yazan-thread" role="log" aria-live="polite" aria-label="محادثتك مع يزن">
+                    {messages.map(msg=><div key={msg.id} className="yazan-message" data-from={msg.role}>
+                      {msg.role==='assistant' && <Yazan/>}
+                      <div><p dir="auto">{msg.text}</p>
+                        {msg.provider==='unavailable' && <small>الردّ المباشر غير متاح</small>}
                       </div>
-                    ))}
-
-                    {sending && (
-                      <div className="flex items-center gap-2">
-                        <div className="bg-white border-2 border-[#1F112E] rounded-2xl px-4 py-2.5 flex items-center gap-2 text-xs font-black text-[#63349B]">
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>يزن يراجع القواعد والدرس...</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Quick Suggestions + Highlighted Judge CTA */}
-                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                      <button
-                        type="button"
-                        data-testid="open-judge-mode-btn"
-                        disabled={sending}
-                        onClick={() => {
-                          soundFX.playClick();
-                          setJudgeError(null);
-                          setViewMode('judge');
-                        }}
-                        className="bg-gradient-to-b from-[#FFE66D] to-[#F3C63F] hover:brightness-105 text-[#1F112E] border-2 border-[#1F112E] rounded-full px-4 py-2 font-display font-black text-xs sm:text-sm inline-flex items-center gap-1.5 shadow-[0_3px_0_#1F112E] active:translate-y-0.5 cursor-pointer transition"
-                      >
-                        <Scale className="w-4 h-4" />
-                        <span>حكّم الإجابة</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={sending}
-                        onClick={() => void sendMessage('كيف تعمل اللوحة وحساب النقاط في يمكن هاي؟')}
-                        className="bg-white hover:bg-[#FFF6DB] text-[#1F112E] border-2 border-[#1F112E] rounded-full px-4 py-2 font-display font-black text-xs sm:text-sm shadow-[0_3px_0_#1F112E] active:translate-y-0.5 cursor-pointer transition"
-                      >
-                        كيف تُحسب النقاط؟
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={sending}
-                        onClick={() => void sendMessage('شو وظائف البطاقات الخاصة مثل الحفرة وإجابتان ونقاط مضاعفة؟')}
-                        className="bg-white hover:bg-[#FFF6DB] text-[#1F112E] border-2 border-[#1F112E] rounded-full px-4 py-2 font-display font-black text-xs sm:text-sm shadow-[0_3px_0_#1F112E] active:translate-y-0.5 cursor-pointer transition"
-                      >
-                        شو وظائف البطاقات الخاصة؟
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={sending}
-                        onClick={() => void sendMessage('كيف يشتغل تحدي التمثيل الصامت ووضع الفئات؟')}
-                        className="bg-white hover:bg-[#FFF6DB] text-[#1F112E] border-2 border-[#1F112E] rounded-full px-4 py-2 font-display font-black text-xs sm:text-sm shadow-[0_3px_0_#1F112E] active:translate-y-0.5 cursor-pointer transition"
-                      >
-                        كيف يشتغل التمثيل الصامت؟
-                      </button>
-                    </div>
+                    </div>)}
+                    {sending && <div role="status" className="yazan-typing"><i/><i/><i/> يزن بكتب…</div>}
+                    {error && <p className="yazan-error" role="alert">{error}</p>}
                   </div>
-
-                  {error && (
-                    <div className="mx-6 mb-2 bg-[#FFE5E7] border-2 border-[#F05B63] text-[#1F112E] text-xs font-bold px-3.5 py-2 rounded-xl">
-                      {error}
-                    </div>
-                  )}
-
-                  {/* Clean Pill Composer */}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void sendMessage();
-                    }}
-                    className="px-6 pb-5 pt-2 bg-[#FFF8EA] flex items-center gap-2.5"
-                  >
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      placeholder="اسأل عن أي شيء في اللعبة..."
-                      className="flex-1 bg-white border-2 border-[#1F112E] focus:border-[#63349B] rounded-full px-5 py-3 text-sm font-bold text-[#1F112E] outline-none placeholder:text-[#1F112E]/40"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!input.trim() || sending}
-                      aria-label="إرسال للمساعد"
-                      className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition border-2 ${
-                        !input.trim() || sending
-                          ? 'bg-[#CBBBD8] border-[#CBBBD8] text-white cursor-not-allowed'
-                          : 'bg-[#63349B] border-[#1F112E] text-white shadow-[0_3px_0_#1F112E] cursor-pointer hover:bg-[#522883]'
-                      }`}
-                    >
-                      <Send className="w-4 h-4" />
+                  <div className="yazan-prompts" aria-label="أسئلة سريعة">
+                    {suggestions.map(([label,text])=><button key={label} type="button" disabled={sending}
+                      onClick={()=>void sendMessage(text)}>{label}</button>)}
+                  </div>
+                  <form className="yazan-compose" onSubmit={e=>{e.preventDefault();void sendMessage()}}>
+                    <textarea ref={inputRef} rows={1} maxLength={3000} value={input} aria-label="رسالتك ليزن"
+                      onChange={e=>setInput(e.target.value)} placeholder="اكتب سؤالك ليزن…"
+                      onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void sendMessage()}}}/>
+                    <button type="submit" disabled={!input.trim() || sending} aria-label="إرسال للمساعد">
+                      <Send size={19}/>
                     </button>
                   </form>
                 </>
               ) : (
-                /* Judge Mode Screen (حكّم الإجابة) Matching Screenshot 2 */
                 <div
                   data-testid="judge-mode-panel"
                   className="flex-1 overflow-y-auto px-6 pb-6 pt-2 space-y-4 bg-[#FFF8EA]"
@@ -619,7 +491,7 @@ export const GameAssistantBot = memo(function GameAssistantBot({
                 </div>
               )}
             </div>
-          </div>,
+          </dialog>,
           document.body,
         )}
     </>
