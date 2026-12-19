@@ -19,7 +19,7 @@ import {
   normalizePdfAnalysisReport,
   partitionPagesIntoRanges,
 } from './geminiHelpers';
-import { inspectPdfWithPyMuPdf } from './pymupdfBridge';
+import { inspectPdfWithPyMuPdf, renderPdfPagesWithPyMuPdf } from './pymupdfBridge';
 import {
   getCachedPdfText,
   saveCachedPdfText,
@@ -451,13 +451,13 @@ function splitUnitsIntoChunks(units: CachedPageUnit[], maxChunkChars = 11500): s
 }
 
 /**
- * Full multi-file batch extraction + PyMuPDF + Local Vision OCR/Image analysis + Deep comprehension.
+ * Full multi-file batch extraction + PyMuPDF + NVIDIA Vision OCR + Deep comprehension.
  * Supports multiple PDFs and standalone PNG/JPG/WEBP images in one unified batch.
  */
 // Preserve page order while overlapping independent vision and comprehension calls.
 export async function mapLesson<T,U>(items:T[], task:(item:T,index:number)=>Promise<U>) {
   const results:U[]=[];
-  const width=nvidiaConfigured()?3:1;
+  const width=2;
   for(let i=0;i<items.length;i+=width) {
     results.push(...await Promise.all(items.slice(i,i+width).map((item,j)=>task(item,i+j))));
   }
@@ -492,19 +492,6 @@ export async function extractAndAnalyzeBatch(params: {
     }
   }
 
-  // If single PDF in legacy Gemini fixture test mode, delegate cleanly to single-PDF Gemini path
-  if (
-    perFileHashes.length === 1 &&
-    perFileHashes[0].kind === 'pdf' &&
-    shouldUseLegacyFixtureGeminiPath()
-  ) {
-    return extractSinglePdfWithGeminiLegacy(
-      perFileHashes[0].file.buffer,
-      perFileHashes[0].file.fileName,
-      ageGroup,
-    );
-  }
-
   const batchHashInput = perFileHashes
     .map((x) => `${x.file.fileName}:${x.hash}`)
     .join('|');
@@ -530,18 +517,10 @@ export async function extractAndAnalyzeBatch(params: {
     };
   }
 
-  if (!pdfGeminiConfigured()) throw new Error('محرك الدروس غير مهيّأ على الخادم.');
+  if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم. لم يتم استخدام أي مزود بديل.');
   const hasVisionEngine = true;
 
-  const clientRenderedByKey = new Map<string, string>();
-  for (const cr of params.clientRenderedPages ?? []) {
-    if (cr?.imageBase64 && typeof cr.pageNumber === 'number') {
-      const key = `${cr.fileName || ''}:${Math.round(cr.pageNumber)}`;
-      clientRenderedByKey.set(key, cr.imageBase64);
-      if (files.length===1) clientRenderedByKey.set(`:${Math.round(cr.pageNumber)}`, cr.imageBase64);
-    }
-  }
-
+  // Render scanned pages on demand on the server; never retain a whole PDF's Base64 images.
   const allUnits: CachedPageUnit[] = [];
   const sourceFiles: SourceFileSummary[] = [];
   const collectedVisuals: ExtractedPdfVisual[] = [];
@@ -558,6 +537,7 @@ export async function extractAndAnalyzeBatch(params: {
       const read=await analyzeImageWithVisionModel({imageDataUrl,fileName:file.fileName,pageNumber:1});
       return {imageDataUrl,read};
     } catch(error) {
+      if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
       if (images.length===files.length && images.length===1) throw error;
       return {imageDataUrl,read:null};
     }
@@ -610,8 +590,8 @@ export async function extractAndAnalyzeBatch(params: {
 
     // PDF file: PyMuPDF first, pdf-parse fallback
     const pymupdf = await inspectPdfWithPyMuPdf(file.buffer, {
-      maxRenderPages: 14,
-      maxEmbeddedImages: 14,
+      maxRenderPages: 0,
+      maxEmbeddedImages: 0,
     });
 
     let pdfTotalPages = 1;
@@ -627,10 +607,7 @@ export async function extractAndAnalyzeBatch(params: {
         pageMap.set(pg.num, {
           text: pg.text.trim(),
           isScanned: pg.isScanned,
-          imageBase64:
-            renderedByNum.get(pg.num) ??
-            clientRenderedByKey.get(`${file.fileName}:${pg.num}`) ??
-            clientRenderedByKey.get(`:${pg.num}`),
+          imageBase64: undefined,
         });
       }
 
@@ -685,31 +662,56 @@ export async function extractAndAnalyzeBatch(params: {
           text,
           isScanned,
           imageBase64:
-            clientRenderedByKey.get(`${file.fileName}:${pNum}`) ??
-            clientRenderedByKey.get(`:${pNum}`),
+            undefined,
         });
       }
     }
 
-    const scans = Array.from(pageMap.entries()).filter(([,page]) =>
-      (page.isScanned || page.text.replace(/\s+/g,'').length<40) && page.imageBase64);
-    const reads = await mapLesson(scans,async ([pageNumber,page])=>{
+    const scanPageNumbers = Array.from(pageMap.entries())
+      .filter(([, page]) => page.isScanned || page.text.replace(/\s+/g, '').length < 40)
+      .map(([pageNumber]) => pageNumber)
+      .sort((a, b) => a - b);
+    const ocrByPage = new Map<number, string>();
+    const missed: number[] = [];
+    // Render and OCR at most two pages at a time. Base64 data is released after each batch.
+    for (let offset = 0; offset < scanPageNumbers.length; offset += 2) {
+      const pageBatch = scanPageNumbers.slice(offset, offset + 2);
+      let renderedBatch: Array<{ pageNumber: number; imageBase64?: string }> = [];
       try {
-        const result=await analyzeImageWithVisionModel({
-          imageDataUrl:page.imageBase64!,fileName:file.fileName,pageNumber,
-        });
-        return result.extractedText;
-      } catch { return ''; }
-    });
-    const ocrByPage=new Map(scans.map(([n],i)=>[n,reads[i]]));
-    const missed:number[]=[];
+        renderedBatch = await renderPdfPagesWithPyMuPdf(file.buffer, pageBatch);
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+        missed.push(...pageBatch);
+        continue;
+      }
+      for (const rendered of renderedBatch) {
+        if (!rendered.imageBase64) {
+          missed.push(rendered.pageNumber);
+          continue;
+        }
+        try {
+          const result = await analyzeImageWithVisionModel({
+            imageDataUrl: rendered.imageBase64,
+            fileName: file.fileName,
+            pageNumber: rendered.pageNumber,
+          });
+          if (result.extractedText.trim()) ocrByPage.set(rendered.pageNumber, result.extractedText.trim());
+          else missed.push(rendered.pageNumber);
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+          missed.push(rendered.pageNumber);
+        }
+      }
+      renderedBatch = [];
+    }
+    const missedSet = new Set(missed);
     let readableForFile = 0;
     for (let pNum = 1; pNum <= pdfTotalPages; pNum++) {
       const entry = pageMap.get(pNum);
       const text = entry?.text.trim() || '';
       const ocr = ocrByPage.get(pNum);
       if (ocr) usedVisionAnywhere=true;
-      if (!ocr && (entry?.isScanned || text.replace(/\s+/g,'').length<40)) missed.push(pNum);
+      if (!ocr && (entry?.isScanned || text.replace(/\s+/g,'').length<40)) missedSet.add(pNum);
       const finalPageText = ocr && text && !ocr.includes(text) ? text+'\n'+ocr : ocr || text;
 
       const unitNum = globalUnitNum++;
@@ -725,7 +727,8 @@ export async function extractAndAnalyzeBatch(params: {
       }
     }
 
-    if (missed.length) extraWarnings.push(`تعذّرت قراءة صفحات من «${file.fileName}» (${missed.join('، ')}). راجع النص قبل التوليد أو ارفع هذه الصفحات كصور.`);
+    const missedPages = Array.from(missedSet).sort((a,b)=>a-b);
+    if (missedPages.length) extraWarnings.push(`تعذّرت قراءة صفحات من «${file.fileName}» (${missedPages.join('، ')}). لم تُستخدم هذه الصفحات في توليد الأسئلة.`);
     sourceFiles.push({
       fileName: file.fileName,
       fileType: 'pdf',
