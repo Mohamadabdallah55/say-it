@@ -251,10 +251,10 @@ async function analyzeImageWithVisionModel(params: {
     : 'صفحة مصوّرة؛ لم يُستخرج نص واضح منها.';
 
   return {
-    extractedText: (payload.extractedText || '').replace(/[^\S\n]+/g, ' ').trim(),
-    visualCaption: (payload.visualCaption || '').trim() || `صورة من ${params.fileName}`,
-    visualType: (payload.visualType || 'illustration').trim(),
-    hasEducationalContent: payload.hasEducationalContent !== false,
+    extractedText: extractedText.replace(/[^\S\n]+/g, ' ').trim(),
+    visualCaption,
+    visualType,
+    hasEducationalContent: extractedText.length > 10,
   };
 }
 
