@@ -225,47 +225,124 @@ async function analyzeImageWithVisionModel(params: {
   visualType: string;
   hasEducationalContent: boolean;
 }> {
-  const promptText = params.captionOnly
-    ? `صف الشكل التعليمي الظاهر في الصورة باختصار ودقة. لا تنسخ النصوص كاملة؛ المطلوب وصف العناصر المهمة وتحديد نوع الشكل وهل له محتوى تعليمي. أعد JSON فقط: {"extractedText":"","visualCaption":"وصف مختصر","visualType":"diagram","hasEducationalContent":true}. استخدم false فقط للزخارف أو الصور الفارغة. لا تخترع أي تفاصيل.`
-    : `حلّل هذه الصورة التعليمية بدقة تامة (الملف: "${params.fileName}"، موضع/صفحة ${params.pageNumber})${
-    params.contextHint ? ` ضمن موضوع: ${params.contextHint}` : ''
-  }.
-المطلوب استخراج كل المحتوى التعليمي الحقيقي دون اختلاق أي معلومة:
-1. extractedText: انسخ جميع النصوص والعناوين والجداول والمعادلات والأرقام والبيانات الظاهرة في الصورة بدقة بالعربية (أو لغتها الأصلية مع التوضيح). إذا احتوت الصورة على جدول، حوّله إلى سطور واضحة بصيغة (العمود: القيمة | ...). إذا احتوت على رسم أو خريطة أو مخطط، صف تفاصيله وعناصره بدقة لاستخدامها في الأسئلة.
-2. visualCaption: وصف عربي دقيق ومختصر لما يعرضه الشكل أو الصورة (بدون كشف إجابة مباشرة إن أمكن).
-3. visualType: أحد القيم [diagram, map, chart, table, photo, illustration, page_scan].
-4. hasEducationalContent: true إذا كانت تحتوي محتوى علميًا أو تعليميًا، أو false فقط إن كانت مجرد شعار زخرفي أو صفحة فارغة.
+  // Mistral is deliberately restricted to OCR. NVIDIA receives only the resulting
+  // text later, where it plans categories and generates/verifies quiz questions.
+  if (params.captionOnly) {
+    return {
+      extractedText: '',
+      visualCaption: `شكل توضيحي مضمّن من ${params.fileName} (صفحة ${params.pageNumber})`,
+      visualType: 'diagram',
+      hasEducationalContent: true,
+    };
+  }
 
-أعد JSON فقط بالحقول: extractedText, visualCaption, visualType, hasEducationalContent.`;
+  const key = process.env.MISTRAL_API_KEY?.trim();
+  if (!key) throw new Error('MISTRAL: مفتاح OCR غير مهيأ على الخادم (MISTRAL_API_KEY).');
 
-  const payload = await generateStructuredJsonWithFallback<{
-    extractedText?: string;
-    visualCaption?: string;
-    visualType?: string;
-    hasEducationalContent?: boolean;
-  }>({
-    contents: {
-      parts: [
-        { text: promptText },
-        {
-          inlineData: stripDataUrlPrefix(params.imageDataUrl),
-        },
-      ],
+  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(params.imageDataUrl.trim());
+  if (!match) throw new Error('MISTRAL: تعذر تجهيز الصورة بصيغة Base64 صالحة.');
+  const [, mimeType, imageBase64] = match;
+  if (!/^image\/(png|jpeg|webp|gif|bmp|tiff|avif|heic|heif)$/i.test(mimeType)) {
+    throw new Error('MISTRAL: صيغة الصورة غير مدعومة للقراءة.');
+  }
+
+  const requestBody = JSON.stringify({
+    model: process.env.MISTRAL_OCR_MODEL?.trim() || 'mistral-ocr-latest',
+    document: {
+      type: 'image_url',
+      image_url: params.imageDataUrl,
     },
-    contextLabel: `تحليل بصري واستخراج النص من ${params.fileName} (ص ${params.pageNumber})`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      systemInstruction:
-        params.captionOnly ? 'صف الشكل باختصار وبلا اختلاق.' : 'أنت محرك رؤية وقراءة تعليمية عربي فائق الدقة. استخرج كل النصوص والجداول والبيانات الظاهرة في الصورة بدقة حرفية دون اختلاق.',
-      responseMimeType: 'application/json',
-    },
+    table_format: 'markdown',
+    include_blocks: false,
+    image_limit: 0,
   });
 
+  let response: Response | null = null;
+  let lastStatus = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    response = await fetch('https://api.mistral.ai/v1/ocr', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(90_000),
+      headers: {
+        Authorization: 'Bearer ' + key,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: requestBody,
+    }).catch((error: unknown) => {
+      const detail = error instanceof Error && error.name === 'TimeoutError'
+        ? 'انتهت مهلة قراءة الصورة.'
+        : 'تعذر الاتصال بخدمة OCR.';
+      throw new Error('MISTRAL: ' + detail);
+    });
+
+    if (response.ok) break;
+    lastStatus = response.status;
+    const requestId = response.headers.get('x-request-id') || response.headers.get('request-id') || '';
+    const retryAfter = response.headers.get('retry-after');
+    const raw = await response.text().catch(() => '');
+    let providerMessage = '';
+    try {
+      const parsed = JSON.parse(raw) as { message?: string; error?: { message?: string } | string };
+      providerMessage = typeof parsed.message === 'string' ? parsed.message :
+        typeof parsed.error === 'string' ? parsed.error :
+        typeof parsed.error?.message === 'string' ? parsed.error.message : '';
+    } catch {
+      providerMessage = raw.slice(0, 180).replace(/\s+/g, ' ').trim();
+    }
+
+    if (attempt < 3 && [429, 500, 502, 503, 504].includes(response.status)) {
+      const retrySeconds = retryAfter
+        ? (Number.isFinite(Number(retryAfter)) ? Number(retryAfter) : Math.max(0, (Date.parse(retryAfter) - Date.now()) / 1000))
+        : 0;
+      const delayMs = Math.min(30_000, Math.max(1000 * (2 ** (attempt + 1)), retrySeconds * 1000));
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+      continue;
+    }
+
+    const reason = response.status === 401 || response.status === 403
+      ? 'Mistral رفض مفتاح API. تحقق من صلاحية المفتاح.'
+      : response.status === 429
+        ? 'تجاوزت حد طلبات OCR أو رصيد الحساب.'
+        : response.status >= 500
+          ? 'خدمة Mistral OCR غير متاحة بعد إعادة المحاولة.'
+          : 'رفضت Mistral طلب OCR.';
+    const trace = requestId ? ' (request-id: ' + requestId + ')' : '';
+    throw new Error('MISTRAL: ' + reason + ' (HTTP ' + response.status + ')' +
+      (providerMessage ? ' ' + providerMessage.slice(0, 180) : '') + trace);
+  }
+
+  if (!response?.ok) {
+    throw new Error('MISTRAL: فشل OCR بعد إعادة المحاولة (HTTP ' + lastStatus + ').');
+  }
+
+  const payload = await response.json() as {
+    pages?: Array<{ index?: number; markdown?: string; tables?: Array<{ content?: string }> }>;
+  };
+  const pages = Array.isArray(payload.pages) ? payload.pages : [];
+  const extractedText = pages
+    .map((page, index) => {
+      const markdown = typeof page.markdown === 'string' ? page.markdown.trim() : '';
+      const tables = Array.isArray(page.tables)
+        ? page.tables.map(table => typeof table.content === 'string' ? table.content.trim() : '').filter(Boolean).join('\n')
+        : '';
+      const pageText = [markdown, tables && !markdown.includes(tables) ? tables : ''].filter(Boolean).join('\n');
+      return pageText ? `[صفحة ${(page.index ?? index) + 1}]\n${pageText}` : '';
+    })
+    .filter(Boolean)
+    .join('\n\n')
+    .trim();
+
+  if (!extractedText) {
+    throw new Error('MISTRAL: نجح الاتصال لكن لم يُرجع OCR أي نص لهذه الصورة.');
+  }
+
   return {
-    extractedText: (payload.extractedText || '').replace(/[^\S\n]+/g, ' ').trim(),
-    visualCaption: (payload.visualCaption || '').trim() || `صورة من ${params.fileName}`,
-    visualType: (payload.visualType || 'illustration').trim(),
-    hasEducationalContent: payload.hasEducationalContent !== false,
+    extractedText: extractedText.replace(/[^\\S\\n]+/g, ' ').trim(),
+    visualCaption: `نص تعليمي مستخرج بواسطة Mistral OCR من ${params.fileName}، صفحة ${params.pageNumber}`,
+    visualType: 'page_scan',
+    hasEducationalContent: true,
   };
 }
 
@@ -496,7 +573,7 @@ export async function extractAndAnalyzeBatch(params: {
     .map((x) => `${x.file.fileName}:${x.hash}`)
     .join('|');
   const batchHash = nvidiaConfigured()
-    ? crypto.createHash('sha256').update(JSON.stringify([nvidiaModel(),batchHashInput])).digest('hex')
+    ? crypto.createHash('sha256').update(JSON.stringify([nvidiaModel(),process.env.MISTRAL_OCR_MODEL?.trim() || 'mistral-ocr-latest',batchHashInput])).digest('hex')
     : perFileHashes.length === 1
       ? perFileHashes[0].hash
       : crypto.createHash('sha256').update(batchHashInput).digest('hex');
@@ -517,7 +594,8 @@ export async function extractAndAnalyzeBatch(params: {
     };
   }
 
-  if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم. لم يتم استخدام أي مزود بديل.');
+  if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم.');
+  if (!process.env.MISTRAL_API_KEY?.trim()) throw new Error('MISTRAL_API_KEY غير مهيأ على الخادم.');
   const hasVisionEngine = true;
 
   // Render scanned pages on demand on the server; never retain a whole PDF's Base64 images.
@@ -537,7 +615,7 @@ export async function extractAndAnalyzeBatch(params: {
       const read=await analyzeImageWithVisionModel({imageDataUrl,fileName:file.fileName,pageNumber:1});
       return {imageDataUrl,read};
     } catch(error) {
-      if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+      if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
       if (images.length===files.length && images.length===1) throw error;
       return {imageDataUrl,read:null};
     }
