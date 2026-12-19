@@ -24,6 +24,7 @@ import type {
   RejectedQuestionLog,
 } from '../src/game/types';
 import { generateStructuredJsonWithFallback } from './geminiClient';
+import { groqLesson } from './groq';
 import {
   areQuestionsNearDuplicate,
   buildCategoryFocusedExcerpt,
@@ -797,7 +798,7 @@ function attachVisualMediaToQuestion(
   };
 }
 
-function normalizeGeminiQuestionList(
+export function normalizeGeminiQuestionList(
   rawList: RawGeminiQuestion[],
   pages: Array<{ num: number; text: string }>,
   pantAllowed: boolean,
@@ -821,10 +822,17 @@ function normalizeGeminiQuestionList(
     )
       ? (normalized.questionType as QuestionType)
       : 'direct_qa';
-    const matchedPage = matchSourcePageNumber(pages, normalized.sourceSnippet, normalized.pageNumber);
-    const matchedUnit = matchedPage
-      ? sourceUnits.find((u) => u.num === matchedPage || u.sourcePageNumber === matchedPage)
-      : undefined;
+    // Require a literal source quote. A model's page hint alone is insufficient.
+    const quote = normalizeArabicText(normalized.sourceSnippet || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    if (quote.length < 12) return [];
+    const containsQuote = (text: string) => normalizeArabicText(text).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').includes(quote);
+    const matches = pages.filter(p => containsQuote(p.text));
+    const requestedFile = typeof q.sourceFileName === 'string' ? q.sourceFileName.trim() : '';
+    const candidates = matches.filter(p => !requestedFile || sourceUnits.find(u => u.num === p.num)?.sourceFileName === requestedFile);
+    const matchedPage = candidates.find(p => p.num === normalized.pageNumber)?.num ??
+      (candidates.length === 1 ? candidates[0].num : undefined);
+    if (!matchedPage) return [];
+    const matchedUnit = sourceUnits.find(u => u.num === matchedPage);
     const baseItem: RawGeminiQuestion = {
       ...normalized,
       teamIndex:
@@ -834,9 +842,7 @@ function normalizeGeminiQuestionList(
       difficulty,
       questionType,
       subtopic: normalized.subtopic?.trim(),
-      sourceFileName:
-        (typeof q.sourceFileName === 'string' && q.sourceFileName.trim()) ||
-        matchedUnit?.sourceFileName,
+      sourceFileName: matchedUnit?.sourceFileName,
       visualId: typeof q.visualId === 'string' ? q.visualId.trim() : undefined,
       imageCaption: typeof q.imageCaption === 'string' ? q.imageCaption.trim() : undefined,
       imageUrl: typeof q.imageUrl === 'string' ? q.imageUrl.trim() : undefined,
@@ -845,6 +851,25 @@ function normalizeGeminiQuestionList(
     };
     return [attachVisualMediaToQuestion(baseItem, visuals)];
   });
+}
+
+async function verifyQuestionsWithSource(questions:RawGeminiQuestion[]) {
+  const accepted:RawGeminiQuestion[]=[];
+  for(let start=0;start<questions.length;start+=8) {
+    const batch=questions.slice(start,start+8);
+    const raw=await groqLesson({
+      contents:JSON.stringify(batch.map((q,index)=>({index,question:q.prompt,answer:q.answer,
+        evidence:q.sourceSnippet,page:q.pageNumber,file:q.sourceFileName}))),
+      config:{responseMimeType:'application/json',maxOutputTokens:1200,
+        systemInstruction:'تحقق من كل سؤال وإجابته بالاقتباس المرفق فقط. ارفض السؤال إذا لم يثبت الاقتباس الإجابة بوضوح أو كان ملتبسًا. أعد JSON بالشكل {"accepted":[0,2]} بأرقام العناصر المقبولة فقط.'},
+    });
+    let result:{accepted?:unknown};
+    try { result=JSON.parse(raw); } catch { throw new Error('Groq: تعذر قراءة نتيجة التحقق من الأسئلة.'); }
+    if (!Array.isArray(result.accepted)) throw new Error('Groq: نتيجة التحقق غير مكتملة.');
+    const indices=new Set(result.accepted.filter((n):n is number=>Number.isInteger(n) && n>=0 && n<batch.length));
+    batch.forEach((q,i)=>{if(indices.has(i)) accepted.push(q);});
+  }
+  return accepted;
 }
 
 function buildStrictAccuracyRules(params: {
@@ -1060,13 +1085,13 @@ ${excerpt}`;
     throw new Error(`استجابة النموذج لم تتضمن أسئلة الفئة «${params.categoryPlan.name}».`);
   }
 
-  return normalizeGeminiQuestionList(
+  return verifyQuestionsWithSource(normalizeGeminiQuestionList(
     parsed.questions,
     params.pages,
     false,
     params.visuals ?? [],
     params.sourceUnits,
-  );
+  ));
 }
 
 interface MissingMatrixSlot {
@@ -1247,13 +1272,13 @@ ${excerpt}`;
     },
   });
 
-  return normalizeGeminiQuestionList(
+  return verifyQuestionsWithSource(normalizeGeminiQuestionList(
     parsed?.slots ?? [],
     params.pages,
     false,
     params.visuals ?? [],
     params.sourceUnits ?? [],
-  );
+  ));
 }
 
 // STAGE 4 EXECUTION: Sequential K-Category Batches + Checkpoint Persistence/Resume + Self-Healing Matrix Validation
@@ -1779,6 +1804,7 @@ export async function generateBoardFromPlan(params: {
 async function generateSingleReplacementQuestion(params: {
   sourceText: string;
   pages?: Array<{ num: number; text: string }>;
+  sourceUnits?: SourceUnitRef[];
   teamOrCatName: string;
   subtopic?: string;
   difficulty: Difficulty;
@@ -1867,12 +1893,13 @@ ${excerpt}`;
   });
 
   if (!Array.isArray(raw)) throw new Error('استجابة النموذج ليست قائمة أسئلة صالحة.');
-  return normalizeGeminiQuestionList(
+  return verifyQuestionsWithSource(normalizeGeminiQuestionList(
     raw,
     extractPagesList(params.pages, params.sourceText),
     pantAllowed,
     params.visuals ?? [],
-  );
+    params.sourceUnits ?? [],
+  ));
 }
 
 export type RegenerateQuizAction =
@@ -2024,6 +2051,7 @@ export async function runDeckRegenerationAction(params: {
     const batch = await generateSingleReplacementQuestion({
       sourceText: sourceContext,
       pages: resolvedText.pages,
+      sourceUnits: resolvedText.sourceUnits,
       teamOrCatName: cat.name,
       subtopic: oldQ.subtopic || oldQ.sourceRef,
       difficulty: oldQ.difficulty,

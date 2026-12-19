@@ -1,4 +1,4 @@
-import {nvidiaConfigured, nvidiaLesson, nvidiaModel} from './nvidia';
+import {groqConfigured, groqLesson, groqModel} from './groq';
 import crypto from 'node:crypto';
 import { ThinkingLevel, Type } from '@google/genai';
 import { PDFParse } from 'pdf-parse';
@@ -215,22 +215,22 @@ function shouldUseLegacyFixtureGeminiPath(): boolean {
 
 async function analyzeImageWithVisionModel(params: {
   imageDataUrl: string; fileName: string; pageNumber: number; contextHint?: string; captionOnly?: boolean;
-}): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'nvidia' }> {
-  if (!nvidiaConfigured()) throw new Error('NVIDIA: مفتاح NVIDIA_API_KEY غير مهيأ على الخادم.');
+}): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'groq' }> {
+  if (!groqConfigured()) throw new Error('Groq: مفتاح GROQ_API_KEY غير مهيأ على الخادم.');
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(params.imageDataUrl.trim());
-  if (!match) throw new Error('NVIDIA: الصيغ المدعومة للصور هي PNG وJPG وWEBP فقط.');
+  if (!match) throw new Error('Groq: الصيغ المدعومة للصور هي PNG وJPG وWEBP فقط.');
   const mimeType = 'image/' + match[1].toLowerCase();
   const imageBase64 = match[2];
   const prompt = params.captionOnly
     ? ['حلّل الشكل التعليمي بصريًا ولا تكتفِ بنسخ النص.', 'حدّد نوع الشكل: رسم تشريحي، مخطط، خريطة، رسم بياني، جدول مصوّر، أو صورة توضيحية.', 'استخرج التسميات والعلاقات والاتجاهات والعناصر الظاهرة بدقة. لا تخمّن القيم أو الأجزاء غير الواضحة.', 'أعد وصفًا عربيًا موجزًا ومفيدًا يساعد على فهم الدرس، واذكر النص المقروء المهم.'].join('\n')
     : ['مهمتك OCR فقط: انسخ كل النص التعليمي الظاهر في الصورة حرفيًا.', 'هذه الصورة صفحة ممسوحة من PDF أو صورة درس مستقلة. استخرج العناوين والفقرات والنقاط والأرقام والتواريخ والمعادلات والخيارات والجداول.', 'حافظ على العربية والإنجليزية كما تظهر، وعلى ترتيب القراءة من أعلى لأسفل ومن اليمين لليسار عند النص العربي.', 'لا تلخّص ولا تشرح ولا تجب عن الأسئلة الموجودة في المصدر ولا تولّد أسئلة جديدة في مرحلة OCR.', 'لا تخمّن النص المطموس. استخدم [غير واضح] في الموضع الذي لا يمكن قراءته.', 'أعد النص المستخرج فقط.'].join('\n');
   const userText = prompt + '\nاسم الملف: ' + params.fileName + '. رقم الصفحة المصدرية: ' + params.pageNumber + '.' + (params.contextHint ? '\nسياق الصفحة: ' + params.contextHint.slice(0, 1200) : '');
-  const extractedText = await nvidiaLesson({
+  const extractedText = await groqLesson({
     contents: [{ role: 'user', parts: [{ text: userText }, { inlineData: { mimeType, data: imageBase64 } }] }],
     config: { systemInstruction: params.captionOnly ? 'أنت محلل رسوم تعليمية بصري. صف فقط ما يظهر في الصورة، وميّز بين المعلومة المؤكدة والتفصيل غير الواضح.' : 'أنت محرك OCR تعليمي دقيق لصور PNG وJPG وWEBP وصفحات PDF المصورة. انسخ ما تراه فقط ولا تخترع أي محتوى.', maxOutputTokens: params.captionOnly ? 1200 : 4096 },
   });
-  if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('NVIDIA: لم يُرجع تحليل الصورة أي نص.');
-  return { extractedText: params.captionOnly ? '' : extractedText.trim(), visualCaption: params.captionOnly ? extractedText.trim() : 'نص مستخرج بواسطة NVIDIA Vision من ' + params.fileName + '، صفحة ' + params.pageNumber, visualType: params.captionOnly ? 'diagram' : 'page_scan', hasEducationalContent: true, provider: 'nvidia' };
+  if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('Groq: لم يُرجع تحليل الصورة أي نص.');
+  return { extractedText: params.captionOnly ? '' : extractedText.trim(), visualCaption: params.captionOnly ? extractedText.trim() : 'نص مستخرج بواسطة Groq Vision من ' + params.fileName + '، صفحة ' + params.pageNumber, visualType: params.captionOnly ? 'diagram' : 'page_scan', hasEducationalContent: true, provider: 'groq' };
 }
 
 async function analyzeComprehensionChunk(params: {
@@ -264,7 +264,7 @@ async function analyzeComprehensionChunk(params: {
 النص:
 ${params.chunkText}`;
 
-  const raw = await nvidiaLesson({
+  const raw = await groqLesson({
     contents: prompt,
     config: {
       systemInstruction:
@@ -280,7 +280,7 @@ ${params.chunkText}`;
     hypotheticalSections?: string[]; isReligiousContent?: boolean;
   };
   try { res = JSON.parse(raw); }
-  catch { throw new Error(`NVIDIA: تعذر تحليل JSON في جزء الفهم ${params.chunkIndex}.`); }
+  catch { throw new Error(`Groq: تعذر تحليل JSON في جزء الفهم ${params.chunkIndex}.`); }
 
   return {
     topics: coerceStringArray(res.topics),
@@ -412,7 +412,7 @@ function splitUnitsIntoChunks(units: CachedPageUnit[], maxChunkChars = 11500): s
 }
 
 /**
- * Full multi-file batch extraction + PyMuPDF + NVIDIA Vision OCR + Deep comprehension.
+ * Full multi-file batch extraction + PyMuPDF + Groq Vision OCR + Deep comprehension.
  * Supports multiple PDFs and standalone PNG/JPG/WEBP images in one unified batch.
  */
 // Preserve page order while overlapping independent vision and comprehension calls.
@@ -456,8 +456,8 @@ export async function extractAndAnalyzeBatch(params: {
   const batchHashInput = perFileHashes
     .map((x) => `${x.file.fileName}:${x.hash}`)
     .join('|');
-  const batchHash = nvidiaConfigured()
-    ? crypto.createHash('sha256').update(JSON.stringify([nvidiaModel(),'nvidia-vision-ocr-v1',batchHashInput])).digest('hex')
+  const batchHash = groqConfigured()
+    ? crypto.createHash('sha256').update(JSON.stringify([groqModel(),'groq-vision-ocr-v1',batchHashInput])).digest('hex')
     : perFileHashes.length === 1
       ? perFileHashes[0].hash
       : crypto.createHash('sha256').update(batchHashInput).digest('hex');
@@ -478,8 +478,7 @@ export async function extractAndAnalyzeBatch(params: {
     };
   }
 
-  if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم.');
-  if (!nvidiaConfigured()) throw new Error('NVIDIA_API_KEY غير مهيأ على الخادم.');
+  if (!groqConfigured()) throw new Error('GROQ_API_KEY غير مهيأ على الخادم.');
   const hasVisionEngine = true;
 
   // Render scanned pages on demand on the server; never retain a whole PDF's Base64 images.
@@ -491,7 +490,7 @@ export async function extractAndAnalyzeBatch(params: {
   const providerFailures: string[] = imageReadFailures;
   let usedPyMuPdfAnywhere = false;
   let usedVisionAnywhere = false;
-  let usedNvidiaVisionAnywhere = false;
+  let usedGroqVisionAnywhere = false;
   let globalUnitNum = 1;
 
   const images = perFileHashes.filter(item=>item.kind==='image');
@@ -519,9 +518,9 @@ export async function extractAndAnalyzeBatch(params: {
       const visualType=read?.visualType || 'illustration';
       if (extractedText) {
         usedVisionAnywhere = true;
-        if (read?.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
+        if (read?.provider === 'groq') usedGroqVisionAnywhere = true;
       }
-      else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}» بواسطة NVIDIA. ${imageReads[imageIndex-1].error || 'لم يُستخرج نص.'}`);
+      else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}» بواسطة Groq. ${imageReads[imageIndex-1].error || 'لم يُستخرج نص.'}`);
 
       if (extractedText) {
         allUnits.push({
@@ -654,21 +653,21 @@ export async function extractAndAnalyzeBatch(params: {
             return { pageNumber: rendered.pageNumber, text: result.extractedText.trim(), provider: result.provider, error: null as unknown };
           } catch (error) {
             const message=error instanceof Error ? error.message : 'تعذر تحليل الصفحة.';
-            if (/^NVIDIA:/.test(message)) providerFailures.push(`${file.fileName} ص ${rendered.pageNumber}: ${message}`);
+            if (/^Groq:/.test(message)) providerFailures.push(`${file.fileName} ص ${rendered.pageNumber}: ${message}`);
             return { pageNumber: rendered.pageNumber, text: '', error: message };
           }
         }));
         for (const result of batchResults) {
           if (result.text) {
             ocrByPage.set(result.pageNumber, result.text);
-            if (result.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
+            if (result.provider === 'groq') usedGroqVisionAnywhere = true;
           }
           else missed.push(result.pageNumber);
         }
       }, 2);
     } catch (error) {
       const message=error instanceof Error ? error.message : 'تعذر تجهيز صفحات PDF للقراءة.';
-      if (/^NVIDIA:/.test(message)) providerFailures.push(`${file.fileName}: ${message}`);
+      if (/^Groq:/.test(message)) providerFailures.push(`${file.fileName}: ${message}`);
       missed.push(...scanPageNumbers);
     }
     const missedSet = new Set(missed);
@@ -723,14 +722,14 @@ export async function extractAndAnalyzeBatch(params: {
   const cleanChars = fullText.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, '').length;
   if (cleanChars < 40) {
     if (providerFailures.length) {
-      throw new Error('تعذّر استخراج النص لأن NVIDIA لم تُكمل تحليل الصور/الصفحات بعد إعادة المحاولة. لم نعتبر الملفات تالفة ولم نستخدم مزودًا بديلًا. تفاصيل التشخيص: ' + providerFailures.slice(0,5).join(' | '));
+      throw new Error('تعذّر استخراج النص لأن Groq لم تُكمل تحليل الصور/الصفحات بعد إعادة المحاولة. لم نعتبر الملفات تالفة ولم نستخدم مزودًا بديلًا. تفاصيل التشخيص: ' + providerFailures.slice(0,5).join(' | '));
     }
     throw new Error(
       extraWarnings.join(' ') || 'تعذّر استخراج نص كافٍ من الملفات المرفوعة. تأكد من أن الملفات تحتوي محتوى مقروءًا.',
     );
   }
   if (providerFailures.length) {
-    extraWarnings.push(`تعذر تحليل ${providerFailures.length} طلب/طلبات عبر NVIDIA. تم الاحتفاظ بالصفحات المقروءة فقط، ولم تُستخدم الصفحات الفاشلة في توليد الأسئلة.`);
+    extraWarnings.push(`تعذر تحليل ${providerFailures.length} طلب/طلبات عبر Groq. تم الاحتفاظ بالصفحات المقروءة فقط، ولم تُستخدم الصفحات الفاشلة في توليد الأسئلة.`);
   }
 
   // STAGE B: Full comprehension across ALL units/pages before designing board categories
@@ -778,11 +777,11 @@ export async function extractAndAnalyzeBatch(params: {
   const synthesisPrompt = `أنت خبير تربوي ومحلل مناهج فائق الدقة لمسابقة «يمكن هاي» (الفئة العمرية: ${ageGroup}).
 أنواع المصادر التي يدعمها هذا المسار:
 - PDF نصي: اقرأ النص المستخرج مع المحافظة على رقم الصفحة.
-- PDF ممسوح ضوئيًا: اقرأ صور الصفحات التي حُولت إلى صور بواسطة NVIDIA Vision، صفحة صفحة وبالترتيب.
+- PDF ممسوح ضوئيًا: اقرأ صور الصفحات التي حُولت إلى صور بواسطة Groq Vision، صفحة صفحة وبالترتيب.
 - صور الدروس المستقلة: PNG وJPG/JPEG وWEBP؛ اقرأ النص والجداول والرسوم التعليمية الظاهرة.
 - ملفات مختلطة: قد يرفع المستخدم أكثر من PDF وصورة في دفعة واحدة؛ اربط كل معلومة باسم الملف ورقم الصفحة، ولا تخلط مصادر الملفات.
 - لا تدّعِ دعم DOCX أو PPTX أو XLSX أو ملفات صوت/فيديو في هذا المسار؛ هذه الصيغ غير مفعّلة للرفع حاليًا.
-تم استخراج المحتوى من الملفات التالية بواسطة قراءة PDF النصية وNVIDIA Vision للصفحات المصوّرة والصور (${totalUnitsCount} وحدة/صفحة إجمالًا):
+تم استخراج المحتوى من الملفات التالية بواسطة قراءة PDF النصية وGroq Vision للصفحات المصوّرة والصور (${totalUnitsCount} وحدة/صفحة إجمالًا):
 ${filesHeader}
 
 اقرأ المحتوى الشامل التالي (الذي يغطي 100% من الملفات والصفحات من الأولى للأخيرة) وأنتج تحليلًا معرفيًا كاملًا بصيغة JSON يتضمن:
@@ -806,7 +805,7 @@ ${comprehensionDigest ? `ملخص الفهم التراكمي لكامل الأ�
 ${representativeText}`;
 
   console.info('[pdf-analysis] final synthesis');
-  const synthesisRaw = await nvidiaLesson({
+  const synthesisRaw = await groqLesson({
     contents: synthesisPrompt,
     config: {
       systemInstruction:
@@ -817,7 +816,7 @@ ${representativeText}`;
   });
   let parsed: GeminiPdfExtractionPayload;
   try { parsed = JSON.parse(synthesisRaw) as GeminiPdfExtractionPayload; }
-  catch { throw new Error('NVIDIA: تعذر تحليل استجابة JSON للتحليل النهائي. أعد المحاولة بدفعة أصغر.'); }
+  catch { throw new Error('Groq: تعذر تحليل استجابة JSON للتحليل النهائي. أعد المحاولة بدفعة أصغر.'); }
 
   const finalTitle = parsed.title?.trim() || combinedTitleFallback;
   const finalSummary =
@@ -852,8 +851,8 @@ ${representativeText}`;
   });
 
   const extractionMethod: PdfAnalysisReport['extractionMethod'] =
-    usedNvidiaVisionAnywhere ? 'nvidia_vision' :
-    nvidiaConfigured() ? 'nvidia_text' :
+    usedGroqVisionAnywhere ? 'groq_vision' :
+    groqConfigured() ? 'groq_text' :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
   const report: PdfAnalysisReport = {
