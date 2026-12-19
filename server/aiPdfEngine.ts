@@ -1024,7 +1024,7 @@ ${buildStrictAccuracyRules({
 نص الدرس (تركيز على نطاق صفحات الفئة ص ${startP}–${endP}):
 ${excerpt}`;
 
-  let parsed: { questions?: RawGeminiQuestion[] };
+  let parsed: { questions?: RawGeminiQuestion[] } = {};
   try {
     parsed = await generateStructuredJsonWithFallback<{
     questions?: RawGeminiQuestion[];
