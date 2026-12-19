@@ -240,6 +240,7 @@ export async function processPdfPageBatchesWithPyMuPdf(
       await processBatch(parsed.pages);
     }
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('NVIDIA:')) throw err;
     throw new Error('تعذر تجهيز صفحات PDF للقراءة: ' + (err instanceof Error ? err.message : String(err)));
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
