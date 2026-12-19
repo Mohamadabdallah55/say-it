@@ -26,7 +26,7 @@ function parseRetryDelaySeconds(value:string|null):number|undefined {
   const raw=value.trim();
   const numeric=Number(raw);
   if (Number.isFinite(numeric) && numeric>=0) return numeric;
-  const duration=raw.match(/^(\\d+(?:\\.\\d+)?)(ms|s|m)$/i);
+  const duration=raw.match(/^(\d+(?:\.\d+)?)(ms|s|m)$/i);
   if (duration) {
     const amount=Number(duration[1]);
     return duration[2].toLowerCase()==='ms' ? amount/1000 : duration[2].toLowerCase()==='m' ? amount*60 : amount;
