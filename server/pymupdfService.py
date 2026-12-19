@@ -239,6 +239,27 @@ def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
         doc.close()
 
 
+def handle_render_pages(pdf_path, page_numbers):
+    fitz, err = load_fitz()
+    if fitz is None:
+        print(json.dumps({"available": False, "error": err}, ensure_ascii=False))
+        return 2
+    doc = fitz.open(pdf_path)
+    try:
+        rendered = []
+        for page_num in page_numbers:
+            if page_num < 1 or page_num > doc.page_count:
+                rendered.append({"pageNumber": page_num, "error": "Page out of bounds"})
+                continue
+            page = doc.load_page(page_num - 1)
+            data_url, width, height = render_page_data_url(page, dpi=120)
+            rendered.append({"pageNumber": page_num, "width": width, "height": height, "imageBase64": data_url})
+        print(json.dumps({"available": True, "pages": rendered}, ensure_ascii=False))
+        return 0
+    finally:
+        doc.close()
+
+
 def handle_crop(pdf_path, page_num, box_str):
     fitz, err = load_fitz()
     if fitz is None:
@@ -277,7 +298,7 @@ def handle_crop(pdf_path, page_num, box_str):
 
 def main():
     if len(sys.argv) < 2:
-        print(json.dumps({"error": "Missing command (probe | inspect | crop)"}))
+        print(json.dumps({"error": "Missing command (probe | inspect | render | crop)"}))
         return 1
     cmd = sys.argv[1]
     if cmd == "probe":
@@ -286,6 +307,12 @@ def main():
         max_render = int(sys.argv[3]) if len(sys.argv) >= 4 else 14
         max_imgs = int(sys.argv[4]) if len(sys.argv) >= 5 else 16
         return handle_inspect(sys.argv[2], max_render_pages=max_render, max_embedded_images=max_imgs)
+    if cmd == "render" and len(sys.argv) >= 4:
+        page_numbers = [int(x) for x in sys.argv[3].split(",") if x.strip().isdigit()]
+        if not page_numbers or len(page_numbers) > 3:
+            print(json.dumps({"available": True, "error": "Render batches must contain 1 to 3 pages"}, ensure_ascii=False))
+            return 1
+        return handle_render_pages(sys.argv[2], page_numbers)
     if cmd == "crop" and len(sys.argv) >= 5:
         return handle_crop(sys.argv[2], int(sys.argv[3]), sys.argv[4])
     print(json.dumps({"error": f"Unknown or incomplete command: {cmd}"}))
