@@ -98,20 +98,7 @@ async function callGeminiRemoteOnly(params: {
   contents: GenerateContentParameters['contents'];
   config: GenerateContentConfig;
 }): Promise<string | undefined> {
-  if (nvidiaConfigured()) {
-    try {
-      return await nvidiaLesson(params);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const geminiKey = process.env.GEMINI_API_KEY?.trim();
-      const canFailOver =
-        /NVIDIA:.*(?:HTTP (?:429|502|503|504)|temporarily unavailable|content safety screening)/i.test(message) &&
-        Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY');
-      if (!canFailOver) throw err;
-      console.warn('[geminiClient] NVIDIA vision service unavailable; failing over to Gemini.');
-      // Continue through the existing Gemini model/version fallback chain below.
-    }
-  }
+  if (nvidiaConfigured()) return nvidiaLesson(params);
   if(usePaidPdfBridge()) return paidPdfBridge(params);
   const seen = new Set<string>();
   const attempts: Array<{ model: string; apiVersion: 'v1beta' | 'v1' }> = [];
