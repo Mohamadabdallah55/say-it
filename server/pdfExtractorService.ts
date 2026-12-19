@@ -601,7 +601,6 @@ export async function extractAndAnalyzeBatch(params: {
     if (pymupdf.available && pymupdf.pages.length > 0) {
       usedPyMuPdfAnywhere = true;
       pdfTotalPages = pymupdf.totalPages || pymupdf.pages.length;
-      const renderedByNum = new Map(pymupdf.renderedPages.map((r) => [r.pageNumber, r.imageBase64]));
       for (const pg of pymupdf.pages) {
         if (pg.isScanned) scannedCount += 1;
         pageMap.set(pg.num, {
@@ -676,23 +675,23 @@ export async function extractAndAnalyzeBatch(params: {
     // Render and OCR at most two pages at a time. Base64 data is released after each batch.
     try {
       await processPdfPageBatchesWithPyMuPdf(file.buffer, scanPageNumbers, async (renderedBatch) => {
-        for (const rendered of renderedBatch) {
-          if (!rendered.imageBase64) {
-            missed.push(rendered.pageNumber);
-            continue;
-          }
+        const batchResults = await Promise.all(renderedBatch.map(async (rendered) => {
+          if (!rendered.imageBase64) return { pageNumber: rendered.pageNumber, text: '', error: null as unknown };
           try {
             const result = await analyzeImageWithVisionModel({
               imageDataUrl: rendered.imageBase64,
               fileName: file.fileName,
               pageNumber: rendered.pageNumber,
             });
-            if (result.extractedText.trim()) ocrByPage.set(rendered.pageNumber, result.extractedText.trim());
-            else missed.push(rendered.pageNumber);
+            return { pageNumber: rendered.pageNumber, text: result.extractedText.trim(), error: null as unknown };
           } catch (error) {
             if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
-            missed.push(rendered.pageNumber);
+            return { pageNumber: rendered.pageNumber, text: '', error };
           }
+        }));
+        for (const result of batchResults) {
+          if (result.text) ocrByPage.set(result.pageNumber, result.text);
+          else missed.push(result.pageNumber);
         }
       }, 2);
     } catch (error) {
