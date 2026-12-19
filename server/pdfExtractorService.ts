@@ -943,7 +943,7 @@ ${representativeText}`;
   });
 
   const extractionMethod: PdfAnalysisReport['extractionMethod'] =
-    nvidiaConfigured() ? (usedVisionAnywhere ? 'mistral_ocr+nvidia' : 'nvidia_text') :
+    nvidiaConfigured() ? (usedVisionAnywhere ? 'mistral_ocr_nvidia' : 'nvidia_text') :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
   const report: PdfAnalysisReport = {
