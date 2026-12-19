@@ -19,7 +19,7 @@ import {
   normalizePdfAnalysisReport,
   partitionPagesIntoRanges,
 } from './geminiHelpers';
-import { inspectPdfWithPyMuPdf, renderPdfPagesWithPyMuPdf } from './pymupdfBridge';
+import { inspectPdfWithPyMuPdf, processPdfPageBatchesWithPyMuPdf } from './pymupdfBridge';
 import {
   getCachedPdfText,
   saveCachedPdfText,
@@ -674,35 +674,30 @@ export async function extractAndAnalyzeBatch(params: {
     const ocrByPage = new Map<number, string>();
     const missed: number[] = [];
     // Render and OCR at most two pages at a time. Base64 data is released after each batch.
-    for (let offset = 0; offset < scanPageNumbers.length; offset += 2) {
-      const pageBatch = scanPageNumbers.slice(offset, offset + 2);
-      let renderedBatch: Array<{ pageNumber: number; imageBase64?: string }> = [];
-      try {
-        renderedBatch = await renderPdfPagesWithPyMuPdf(file.buffer, pageBatch);
-      } catch (error) {
-        if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
-        missed.push(...pageBatch);
-        continue;
-      }
-      for (const rendered of renderedBatch) {
-        if (!rendered.imageBase64) {
-          missed.push(rendered.pageNumber);
-          continue;
+    try {
+      await processPdfPageBatchesWithPyMuPdf(file.buffer, scanPageNumbers, async (renderedBatch) => {
+        for (const rendered of renderedBatch) {
+          if (!rendered.imageBase64) {
+            missed.push(rendered.pageNumber);
+            continue;
+          }
+          try {
+            const result = await analyzeImageWithVisionModel({
+              imageDataUrl: rendered.imageBase64,
+              fileName: file.fileName,
+              pageNumber: rendered.pageNumber,
+            });
+            if (result.extractedText.trim()) ocrByPage.set(rendered.pageNumber, result.extractedText.trim());
+            else missed.push(rendered.pageNumber);
+          } catch (error) {
+            if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+            missed.push(rendered.pageNumber);
+          }
         }
-        try {
-          const result = await analyzeImageWithVisionModel({
-            imageDataUrl: rendered.imageBase64,
-            fileName: file.fileName,
-            pageNumber: rendered.pageNumber,
-          });
-          if (result.extractedText.trim()) ocrByPage.set(rendered.pageNumber, result.extractedText.trim());
-          else missed.push(rendered.pageNumber);
-        } catch (error) {
-          if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
-          missed.push(rendered.pageNumber);
-        }
-      }
-      renderedBatch = [];
+      }, 2);
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+      missed.push(...scanPageNumbers);
     }
     const missedSet = new Set(missed);
     let readableForFile = 0;
