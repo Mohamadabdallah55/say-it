@@ -98,7 +98,16 @@ async function callGeminiRemoteOnly(params: {
   contents: GenerateContentParameters['contents'];
   config: GenerateContentConfig;
 }): Promise<string | undefined> {
-  if (nvidiaConfigured()) return nvidiaLesson(params);
+  if (nvidiaConfigured()) {
+    try {
+      return await nvidiaLesson(params);
+    } catch (error) {
+      const geminiKey=process.env.GEMINI_API_KEY?.trim();
+      if (!geminiKey || geminiKey==='MY_GEMINI_API_KEY') throw error;
+      // Keep PDF extraction available during NVIDIA NIM outages or rate limits.
+      console.warn('[lesson] NVIDIA unavailable; falling back to Gemini');
+    }
+  }
   if(usePaidPdfBridge()) return paidPdfBridge(params);
   const seen = new Set<string>();
   const attempts: Array<{ model: string; apiVersion: 'v1beta' | 'v1' }> = [];
