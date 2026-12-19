@@ -19,7 +19,7 @@ function collect(value:unknown, parts:Part[]) {
 let tail:Promise<unknown>=Promise.resolve();
 let queued=0;
 async function limited<T>(task:()=>Promise<T>):Promise<T> {
-  if (queued>=12) throw new Error('Groq: طلبات كثيرة حاليًا. حاول بعد قليل.');
+  if (queued>=12) throw new Error('Groq: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
   queued++;
   const result=tail.then(task,task);
   tail=result.catch(()=>undefined);
@@ -56,12 +56,17 @@ export function groqLesson({contents,config}:{contents:GenerateContentParameters
       if(!res.ok) {
         const status=res.status;
         await res.body?.cancel();
+        const retryAfter = Number(res.headers.get('retry-after'));
+        if (status === 429 && (attempt === 2 || retryAfter > 30)) {
+          const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? 'بعد ' + Math.ceil(retryAfter) + ' ثانية' : 'لاحقًا';
+          throw new Error('Groq: بلغت حد الطلبات (429). أعد المحاولة ' + wait + '.');
+        }
         if(attempt<2 && [429,502,503,504].includes(status)) {
-          const seconds=Number(res.headers.get('retry-after'))||2**(attempt+1);
+          const seconds=retryAfter||2**(attempt+1);
           await new Promise(r=>setTimeout(r,Math.min(30000,Math.max(1000,seconds*1000))));
           continue;
         }
-        throw new Error('Groq: فشل الطلب (HTTP '+status+'). '+([401,403].includes(status)?'تحقق من صلاحية المفتاح.':status===429?'بلغت حد الطلبات.':'أعد المحاولة لاحقًا.'));
+        throw new Error('Groq: فشل الطلب (HTTP '+status+'). '+([401,403].includes(status)?'تحقق من صلاحية المفتاح.':'أعد المحاولة لاحقًا.'));
       }
       const data=await res.json() as {choices?:{message?:{content?:string};finish_reason?:string}[]};
       const choice=data.choices?.[0];

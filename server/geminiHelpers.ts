@@ -206,18 +206,15 @@ export function formatGeminiError(err: unknown): string {
   const msg = getErrorText(err);
   const lower = msg.toLowerCase();
 
-  if (msg.startsWith('NVIDIA:')) return msg;
-  if (msg.includes('GEMINI_API_KEY')) {
-    return 'مفتاح Gemini API غير مهيأ على الخادم. أضف GEMINI_API_KEY في Environment على Render لخادم يمكن هاي.';
+  if (msg.startsWith('NVIDIA:') || msg.startsWith('Groq:')) return msg;
+  if (isQuotaError(err)) {
+    return 'بلغت حد الطلبات المؤقت (429). انتظر قليلًا ثم أعد المحاولة.';
   }
   if (isAuthOrKeyError(err)) {
-    return 'مفتاح Gemini API غير صالح أو لا يملك الصلاحية المطلوبة. تحقق من المفتاح في Environment على Render.';
-  }
-  if (isQuotaError(err)) {
-    return 'تم بلوغ حد الحصة المؤقت لنموذج Gemini (429). انتظر قليلًا ثم أعد المحاولة أو استخدم مفتاحًا بفئة مدفوعة من Settings > Secrets.';
+    return 'تحقق من صلاحية مفتاح الخدمة في Environment على Render.';
   }
   if (isModelNotFoundError(err)) {
-    return 'نموذج Gemini المطلوب غير متاح على هذه النسخة من الواجهة البرمجية (404). تم تفعيل مسار v1beta والبديل التلقائي؛ يرجى إعادة المحاولة.';
+    return 'النموذج المطلوب غير متاح (404). تحقق من اسم النموذج على الخادم.';
   }
   if (isServiceUnavailableError(err)) {
     return 'خادم نموذج الذكاء الاصطناعي مزدحم مؤقتًا حاليًا (503). يرجى إعادة المحاولة بعد لحظات قليلة.';

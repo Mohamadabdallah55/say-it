@@ -9,7 +9,7 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
-  provider?: 'nvidia' | 'nashmi_gemini' | 'local_guide' | 'unavailable';
+  provider?: 'nvidia' | 'local_guide' | 'unavailable';
 }
 
 interface AssistantTeamSummary {
@@ -75,7 +75,7 @@ export const GameAssistantBot = memo(function GameAssistantBot({
   const [judging, setJudging] = useState(false);
   const [judgeError, setJudgeError] = useState<string | null>(null);
   const [judgeVerdict, setJudgeVerdict] = useState<JudgeVerdict | null>(null);
-  const [judgeProvider, setJudgeProvider] = useState<'nvidia' | 'nashmi_gemini' | 'local_judge' | null>(null);
+  const [judgeProvider, setJudgeProvider] = useState<'nvidia' | 'local_judge' | null>(null);
 
   const chatPending = useRef(false);
   const judgePending = useRef(false);
@@ -203,7 +203,7 @@ export const GameAssistantBot = memo(function GameAssistantBot({
           customExpectedAnswer: !hasActiveRoomRound ? customExpectedAnswer.trim() || undefined : undefined,
         }),
       });
-      const data = (await res.json()) as { verdict?: JudgeVerdict; error?: string; provider?: 'nvidia' | 'nashmi_gemini' | 'local_judge' };
+      const data = (await res.json()) as { verdict?: JudgeVerdict; error?: string; provider?: 'nvidia' | 'local_judge' };
       if (!res.ok || !data.verdict) {
         throw new Error(data.error || 'تعذر تحكيم الإجابة حاليًا.');
       }

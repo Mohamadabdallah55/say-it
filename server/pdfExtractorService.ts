@@ -478,7 +478,7 @@ export async function extractAndAnalyzeBatch(params: {
     };
   }
 
-  if (!groqConfigured()) throw new Error('GROQ_API_KEY غير مهيأ على الخادم.');
+  if (!groqConfigured()) throw new Error('Groq: GROQ_API_KEY غير مهيأ على الخادم.');
   const hasVisionEngine = true;
 
   // Render scanned pages on demand on the server; never retain a whole PDF's Base64 images.
@@ -722,14 +722,14 @@ export async function extractAndAnalyzeBatch(params: {
   const cleanChars = fullText.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, '').length;
   if (cleanChars < 40) {
     if (providerFailures.length) {
-      throw new Error('تعذّر استخراج النص لأن Groq لم تُكمل تحليل الصور/الصفحات بعد إعادة المحاولة. لم نعتبر الملفات تالفة ولم نستخدم مزودًا بديلًا. تفاصيل التشخيص: ' + providerFailures.slice(0,5).join(' | '));
+      throw new Error('Groq: تعذّر استخراج النص لأن Groq لم تُكمل تحليل الصور/الصفحات بعد إعادة المحاولة. لم نعتبر الملفات تالفة ولم نستخدم مزودًا بديلًا. تفاصيل التشخيص: ' + providerFailures.slice(0,5).join(' | '));
     }
     throw new Error(
       extraWarnings.join(' ') || 'تعذّر استخراج نص كافٍ من الملفات المرفوعة. تأكد من أن الملفات تحتوي محتوى مقروءًا.',
     );
   }
   if (providerFailures.length) {
-    extraWarnings.push(`تعذر تحليل ${providerFailures.length} طلب/طلبات عبر Groq. تم الاحتفاظ بالصفحات المقروءة فقط، ولم تُستخدم الصفحات الفاشلة في توليد الأسئلة.`);
+    extraWarnings.push(`تعذر تحليل ${providerFailures.length} طلب/طلبات عبر Groq. تم الاحتفاظ بالصفحات المقروءة فقط، ولم تُستخدم الصفحات الفاشلة في توليد الأسئلة. ${providerFailures.slice(0, 3).join(' | ')}`);
   }
 
   // STAGE B: Full comprehension across ALL units/pages before designing board categories
