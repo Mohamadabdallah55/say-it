@@ -216,26 +216,21 @@ function shouldUseLegacyFixtureGeminiPath(): boolean {
 async function analyzeImageWithVisionModel(params: {
   imageDataUrl: string; fileName: string; pageNumber: number; contextHint?: string; captionOnly?: boolean;
 }): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'nvidia' }> {
-  if (params.captionOnly) return { extractedText: '', visualCaption: 'شكل توضيحي مضمّن من ' + params.fileName + ' (صفحة ' + params.pageNumber + ')', visualType: 'diagram', hasEducationalContent: true };
   if (!nvidiaConfigured()) throw new Error('NVIDIA: مفتاح NVIDIA_API_KEY غير مهيأ على الخادم.');
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(params.imageDataUrl.trim());
   if (!match) throw new Error('NVIDIA: الصيغ المدعومة للصور هي PNG وJPG وWEBP فقط.');
   const mimeType = 'image/' + match[1].toLowerCase();
   const imageBase64 = match[2];
-  const prompt = [
-    'مهمتك OCR فقط: انسخ كل النص التعليمي الظاهر في الصورة حرفيًا.',
-    'هذه الصورة إما صفحة ممسوحة من PDF أو صورة درس مستقلة. استخرج العناوين والفقرات والنقاط والأرقام والتواريخ والمعادلات والخيارات والجداول.',
-    'حافظ على العربية والإنجليزية كما تظهر، وعلى ترتيب القراءة من أعلى لأسفل ومن اليمين لليسار عند النص العربي.',
-    'لا تلخّص ولا تشرح ولا تجب عن الأسئلة الموجودة في المصدر ولا تولّد أسئلة جديدة في مرحلة OCR.',
-    'لا تخمّن النص المطموس. استخدم [غير واضح] في الموضع الذي لا يمكن قراءته.',
-    'أعد النص المستخرج فقط. اسم الملف: ' + params.fileName + '. رقم الصفحة المصدرية: ' + params.pageNumber + '.',
-  ].join('\\n');
+  const prompt = params.captionOnly
+    ? ['حلّل الشكل التعليمي بصريًا ولا تكتفِ بنسخ النص.', 'حدّد نوع الشكل: رسم تشريحي، مخطط، خريطة، رسم بياني، جدول مصوّر، أو صورة توضيحية.', 'استخرج التسميات والعلاقات والاتجاهات والعناصر الظاهرة بدقة. لا تخمّن القيم أو الأجزاء غير الواضحة.', 'أعد وصفًا عربيًا موجزًا ومفيدًا يساعد على فهم الدرس، واذكر النص المقروء المهم.'].join('\n')
+    : ['مهمتك OCR فقط: انسخ كل النص التعليمي الظاهر في الصورة حرفيًا.', 'هذه الصورة صفحة ممسوحة من PDF أو صورة درس مستقلة. استخرج العناوين والفقرات والنقاط والأرقام والتواريخ والمعادلات والخيارات والجداول.', 'حافظ على العربية والإنجليزية كما تظهر، وعلى ترتيب القراءة من أعلى لأسفل ومن اليمين لليسار عند النص العربي.', 'لا تلخّص ولا تشرح ولا تجب عن الأسئلة الموجودة في المصدر ولا تولّد أسئلة جديدة في مرحلة OCR.', 'لا تخمّن النص المطموس. استخدم [غير واضح] في الموضع الذي لا يمكن قراءته.', 'أعد النص المستخرج فقط.'].join('\n');
+  const userText = prompt + '\nاسم الملف: ' + params.fileName + '. رقم الصفحة المصدرية: ' + params.pageNumber + '.' + (params.contextHint ? '\nسياق الصفحة: ' + params.contextHint.slice(0, 1200) : '');
   const extractedText = await nvidiaLesson({
-    contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }] }],
-    config: { systemInstruction: 'أنت محرك OCR تعليمي دقيق يعمل على صور PNG وJPG وWEBP وصفحات PDF المصورة بعد تحويلها إلى صور. انسخ ما تراه فقط ولا تخترع أي محتوى.', maxOutputTokens: 4096 },
+    contents: [{ role: 'user', parts: [{ text: userText }, { inlineData: { mimeType, data: imageBase64 } }] }],
+    config: { systemInstruction: params.captionOnly ? 'أنت محلل رسوم تعليمية بصري. صف فقط ما يظهر في الصورة، وميّز بين المعلومة المؤكدة والتفصيل غير الواضح.' : 'أنت محرك OCR تعليمي دقيق لصور PNG وJPG وWEBP وصفحات PDF المصورة. انسخ ما تراه فقط ولا تخترع أي محتوى.', maxOutputTokens: params.captionOnly ? 1200 : 4096 },
   });
-  if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('NVIDIA: لم يُرجع استخراج الصورة أي نص.');
-  return { extractedText: extractedText.trim(), visualCaption: 'نص مستخرج بواسطة NVIDIA Vision من ' + params.fileName + '، صفحة ' + params.pageNumber, visualType: 'page_scan', hasEducationalContent: true, provider: 'nvidia' };
+  if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('NVIDIA: لم يُرجع تحليل الصورة أي نص.');
+  return { extractedText: params.captionOnly ? '' : extractedText.trim(), visualCaption: params.captionOnly ? extractedText.trim() : 'نص مستخرج بواسطة NVIDIA Vision من ' + params.fileName + '، صفحة ' + params.pageNumber, visualType: params.captionOnly ? 'diagram' : 'page_scan', hasEducationalContent: true, provider: 'nvidia' };
 }
 
 async function analyzeComprehensionChunk(params: {
