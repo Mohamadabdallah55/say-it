@@ -264,26 +264,23 @@ async function analyzeComprehensionChunk(params: {
 النص:
 ${params.chunkText}`;
 
-  const res = await generateStructuredJsonWithFallback<{
-    topics?: string[];
-    subTopics?: string[];
-    facts?: string[];
-    conceptsAndTerms?: string[];
-    causesAndEffects?: string[];
-    peopleAndEvents?: string[];
-    relationshipsAndConclusions?: string[];
-    hypotheticalSections?: string[];
-    isReligiousContent?: boolean;
-  }>({
+  const raw = await nvidiaLesson({
     contents: prompt,
-    contextLabel: `الفهم الشامل للجزء ${params.chunkIndex} من ${params.totalChunks}`,
     config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       systemInstruction:
-        'أنت محلل مناهج عربي دقيق. لخّص وحلّل هذا الجزء من المصدر التزامًا حرفيًا بمحتواه دون اختلاق.',
+        'أنت محلل مناهج عربي دقيق. لخّص وحلّل هذا الجزء من المصدر التزامًا حرفيًا بمحتواه دون اختلاق. أعد JSON صالحًا فقط.',
       responseMimeType: 'application/json',
+      maxOutputTokens: 3000,
     },
   });
+  let res: {
+    topics?: string[]; subTopics?: string[]; facts?: string[];
+    conceptsAndTerms?: string[]; causesAndEffects?: string[];
+    peopleAndEvents?: string[]; relationshipsAndConclusions?: string[];
+    hypotheticalSections?: string[]; isReligiousContent?: boolean;
+  };
+  try { res = JSON.parse(raw); }
+  catch { throw new Error(`NVIDIA: تعذر تحليل JSON في جزء الفهم ${params.chunkIndex}.`); }
 
   return {
     topics: coerceStringArray(res.topics),
@@ -809,16 +806,18 @@ ${comprehensionDigest ? `ملخص الفهم التراكمي لكامل الأ�
 ${representativeText}`;
 
   console.info('[pdf-analysis] final synthesis');
-  const parsed = await generateStructuredJsonWithFallback<GeminiPdfExtractionPayload>({
+  const synthesisRaw = await nvidiaLesson({
     contents: synthesisPrompt,
-    contextLabel: 'التحليل التربوي الشامل لكامل الملفات المرفوعة',
     config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       systemInstruction:
-        'أنت محلل مناهج عربي دقيق. المصادر المسموحة: PDF نصي، صفحات PDF المصورة، وصور PNG/JPG/WEBP، منفردة أو مختلطة. استوعب كامل الصفحات والصور المرفوعة وأخرج كائن JSON منظمًا فقط. اربط كل حقيقة بمصدرها ورقم صفحتها متى توفر، ولا تخترع معلومة ولا تفترض محتوى لم يُقرأ.',
+        'أنت محلل مناهج عربي دقيق. المصادر المسموحة: PDF نصي، صفحات PDF المصورة، وصور PNG/JPG/WEBP، منفردة أو مختلطة. استوعب المحتوى المرسل فقط وأخرج كائن JSON منظمًا صالحًا. اربط كل حقيقة بمصدرها ورقم صفحتها متى توفر، ولا تخترع معلومة ولا تفترض محتوى لم يُقرأ.',
       responseMimeType: 'application/json',
+      maxOutputTokens: 10000,
     },
   });
+  let parsed: GeminiPdfExtractionPayload;
+  try { parsed = JSON.parse(synthesisRaw) as GeminiPdfExtractionPayload; }
+  catch { throw new Error('NVIDIA: تعذر تحليل استجابة JSON للتحليل النهائي. أعد المحاولة بدفعة أصغر.'); }
 
   const finalTitle = parsed.title?.trim() || combinedTitleFallback;
   const finalSummary =
