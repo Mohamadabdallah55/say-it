@@ -490,22 +490,24 @@ export async function extractAndAnalyzeBatch(params: {
   const sourceFiles: SourceFileSummary[] = [];
   const collectedVisuals: ExtractedPdfVisual[] = [];
   const extraWarnings: string[] = [];
+  const providerFailures: string[] = [...imageReadFailures];
   let usedPyMuPdfAnywhere = false;
   let usedVisionAnywhere = false;
   let usedNvidiaVisionAnywhere = false;
   let globalUnitNum = 1;
 
   const images = perFileHashes.filter(item=>item.kind==='image');
+  const imageReadFailures: string[] = [];
   const imageReads = await mapLesson(images,async ({file})=>{
     const mime=inferImageMimeType(file.fileName,file.mimeType,file.buffer);
     const imageDataUrl=`data:${mime};base64,${file.buffer.toString('base64')}`;
     try {
       const read=await analyzeImageWithVisionModel({imageDataUrl,fileName:file.fileName,pageNumber:1});
-      return {imageDataUrl,read};
+      return {imageDataUrl,read,error:''};
     } catch(error) {
-      if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
-      if (images.length===files.length && images.length===1) throw error;
-      return {imageDataUrl,read:null};
+      const message=error instanceof Error ? error.message : 'تعذر تحليل الصورة.';
+      imageReadFailures.push(`${file.fileName}: ${message}`);
+      return {imageDataUrl,read:null,error:message};
     }
   });
   let imageIndex=0;
@@ -522,7 +524,7 @@ export async function extractAndAnalyzeBatch(params: {
         usedVisionAnywhere = true;
         if (read?.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
       }
-      else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}». جرّب صورة أوضح.`);
+      else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}» بواسطة NVIDIA. ${imageReads[imageIndex-1].error || 'لم يُستخرج نص.'}`);
 
       if (extractedText) {
         allUnits.push({
@@ -654,8 +656,9 @@ export async function extractAndAnalyzeBatch(params: {
             });
             return { pageNumber: rendered.pageNumber, text: result.extractedText.trim(), provider: result.provider, error: null as unknown };
           } catch (error) {
-            if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
-            return { pageNumber: rendered.pageNumber, text: '', error };
+            const message=error instanceof Error ? error.message : 'تعذر تحليل الصفحة.';
+            if (/^NVIDIA:/.test(message)) providerFailures.push(`${file.fileName} ص ${rendered.pageNumber}: ${message}`);
+            return { pageNumber: rendered.pageNumber, text: '', error: message };
           }
         }));
         for (const result of batchResults) {
@@ -667,7 +670,8 @@ export async function extractAndAnalyzeBatch(params: {
         }
       }, 2);
     } catch (error) {
-      if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
+      const message=error instanceof Error ? error.message : 'تعذر تجهيز صفحات PDF للقراءة.';
+      if (/^NVIDIA:/.test(message)) providerFailures.push(`${file.fileName}: ${message}`);
       missed.push(...scanPageNumbers);
     }
     const missedSet = new Set(missed);
@@ -721,9 +725,15 @@ export async function extractAndAnalyzeBatch(params: {
 
   const cleanChars = fullText.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, '').length;
   if (cleanChars < 40) {
+    if (providerFailures.length) {
+      throw new Error('تعذّر استخراج النص لأن NVIDIA لم تُكمل تحليل الصور/الصفحات بعد إعادة المحاولة. لم نعتبر الملفات تالفة ولم نستخدم مزودًا بديلًا. تفاصيل التشخيص: ' + providerFailures.slice(0,5).join(' | '));
+    }
     throw new Error(
-      extraWarnings.join(' ') || 'تعذّر استخراج نص كافٍ من الملفات المرفوعة. تأكد من أن الملفات تحتوي محتوى مقروءًا ومن توفر محرك الرؤية لقراءة الصفحات المصوّرة.',
+      extraWarnings.join(' ') || 'تعذّر استخراج نص كافٍ من الملفات المرفوعة. تأكد من أن الملفات تحتوي محتوى مقروءًا.',
     );
+  }
+  if (providerFailures.length) {
+    extraWarnings.push(`تعذر تحليل ${providerFailures.length} طلب/طلبات عبر NVIDIA. تم الاحتفاظ بالصفحات المقروءة فقط، ولم تُستخدم الصفحات الفاشلة في توليد الأسئلة.`);
   }
 
   // STAGE B: Full comprehension across ALL units/pages before designing board categories
