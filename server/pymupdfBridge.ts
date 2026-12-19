@@ -67,6 +67,7 @@ function candidatePythonBins(): string[] {
   return Array.from(
     new Set(
       [
+        path.resolve(THIS_DIR, '../.venv-pdf/bin/python'),
         fromEnv,
         'python3',
         '/opt/homebrew/bin/python3',
@@ -203,7 +204,7 @@ export async function renderPdfPagesWithPyMuPdf(
     if (!parsed.available || !Array.isArray(parsed.pages)) throw new Error(parsed.error || 'PyMuPDF تعذر عليه عرض صفحات PDF.');
     return parsed.pages;
   } catch (err) {
-    if (err instanceof Error && err.message.startsWith('NVIDIA:')) throw err;
+    if (err instanceof Error && err.message.startsWith('Groq:')) throw err;
     throw new Error('تعذر تجهيز صفحات PDF للقراءة: ' + (err instanceof Error ? err.message : String(err)));
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
@@ -240,7 +241,7 @@ export async function processPdfPageBatchesWithPyMuPdf(
       await processBatch(parsed.pages);
     }
   } catch (err) {
-    if (err instanceof Error && err.message.startsWith('NVIDIA:')) throw err;
+    if (err instanceof Error && err.message.startsWith('Groq:')) throw err;
     throw new Error('تعذر تجهيز صفحات PDF للقراءة: ' + (err instanceof Error ? err.message : String(err)));
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});

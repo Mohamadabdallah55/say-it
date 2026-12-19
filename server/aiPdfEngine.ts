@@ -2182,6 +2182,7 @@ export async function runDeckRegenerationAction(params: {
 
   let added = 0;
   let quotaStopped = false;
+  let quotaMessage = '';
   const planCats = deck.boardPlan?.categories ?? [];
 
   try {
@@ -2299,6 +2300,7 @@ export async function runDeckRegenerationAction(params: {
   } catch (err) {
     if (isQuotaError(err)) {
       quotaStopped = true;
+      quotaMessage = formatGeminiError(err);
       saveDeck(deck);
     } else {
       throw new Error(formatGeminiError(err));
@@ -2309,7 +2311,7 @@ export async function runDeckRegenerationAction(params: {
     deck,
     quotaStopped,
     message: quotaStopped
-      ? 'توقف التوليد مؤقتًا بسبب الحصة، وتم الحفاظ على جميع الأسئلة المعتمدة.'
+      ? quotaMessage + ' تم الحفاظ على جميع الأسئلة المعتمدة.'
       : `تمت إضافة ${added} سؤالًا جديدًا مع التحقق من عدم التكرار والحفاظ الكامل على الأسئلة المعتمدة.`,
   };
 }

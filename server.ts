@@ -50,7 +50,6 @@ import { probePyMuPdf } from './server/pymupdfBridge';
 import { lessonProvider, pdfGeminiConfigured } from './server/geminiClient';
 import { requirePaidPdfStaff } from './server/paidPdfStaff';
 import { nvidiaConfigured } from './server/nvidia';
-import { sharedNashmiConfigured } from './server/sharedNashmi';
 import {
   formatGeminiError,
   isQuotaError,
@@ -365,12 +364,6 @@ async function startServer() {
     }
     if (isQuotaError(err)) {
       return res.status(429).json({ error: formatGeminiError(err) });
-    }
-    if (rawMsg.includes('(503)') || rawMsg.includes('NVIDIA: تعذر الاتصال بالمحرك')) {
-      return res.status(503).json({ error: rawMsg });
-    }
-    if (rawMsg.includes('(429)') || isQuotaError(err)) {
-      return res.status(429).json({ error: rawMsg });
     }
     if (isServiceUnavailableError(err)) {
       return res.status(503).json({ error: formatGeminiError(err) });
@@ -724,7 +717,7 @@ async function startServer() {
   // --- Yazan assistant ---
   app.get('/api/assistant/status', (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ configured: sharedNashmiConfigured(), provider: nvidiaConfigured() ? 'nvidia' : 'nashmi_gemini', ollamaFallback: false });
+    res.json({ configured: nvidiaConfigured(), provider: nvidiaConfigured() ? 'nvidia' : 'unavailable', ollamaFallback: false });
   });
   app.post('/api/assistant/chat', async (req, res) => {
     try {

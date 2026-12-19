@@ -99,7 +99,7 @@ export async function askGameAssistant(params: {
   message: string;
   history?: AssistantChatMessage[];
   roomContext?: AssistantRoomContextInput;
-}): Promise<{ reply: string; canRevealAnswer: boolean; provider: 'nvidia' | 'nashmi_gemini' | 'local_guide' | 'unavailable' }> {
+}): Promise<{ reply: string; canRevealAnswer: boolean; provider: 'nvidia' | 'local_guide' | 'unavailable' }> {
   const userMessage = (params.message || '').trim();
   if (!userMessage) {
     throw new Error('يرجى كتابة سؤالك أولًا.');
@@ -201,7 +201,7 @@ ${contextSummary}`;
         provider: 'unavailable',
       };
     }
-    return { reply: cleanReply, canRevealAnswer, provider: nvidiaConfigured() ? 'nvidia' : 'nashmi_gemini' };
+    return { reply: cleanReply, canRevealAnswer, provider: 'nvidia' };
   } catch (err) {
     throw new Error(formatGeminiError(err));
   }
@@ -217,7 +217,7 @@ export interface JudgeAnswersParams {
 export interface JudgeAnswersResult {
   verdict: JudgeVerdict;
   usedAi: boolean;
-  provider: 'nvidia' | 'nashmi_gemini' | 'local_judge';
+  provider: 'nvidia' | 'local_judge';
   questionPrompt?: string;
 }
 
@@ -332,7 +332,7 @@ ${judgeTeams
       return {
         verdict: resolveTurnOwnerPriorityVerdict(merged),
         usedAi: true,
-        provider: nvidiaConfigured() ? 'nvidia' : 'nashmi_gemini',
+        provider: 'nvidia',
         questionPrompt: questionPrompt || undefined,
       };
     }
