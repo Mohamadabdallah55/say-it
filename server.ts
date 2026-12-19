@@ -87,8 +87,12 @@ const PORT =
       : 3000;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 24, fieldSize: 16 * 1024 * 1024, fields: 4 },
+  limits: { fileSize: 25 * 1024 * 1024, files: 5, fieldSize: 2 * 1024 * 1024, fields: 4 },
 });
+
+let activePdfExtractions = 0;
+const MAX_CONCURRENT_PDF_EXTRACTIONS = 1;
+const MAX_PDF_BATCH_BYTES = 40 * 1024 * 1024;
 
 async function startServer() {
   const app = express();
@@ -362,6 +366,12 @@ async function startServer() {
     if (isQuotaError(err)) {
       return res.status(429).json({ error: formatGeminiError(err) });
     }
+    if (rawMsg.includes('(503)') || rawMsg.includes('NVIDIA: تعذر الاتصال بالمحرك')) {
+      return res.status(503).json({ error: rawMsg });
+    }
+    if (rawMsg.includes('(429)') || isQuotaError(err)) {
+      return res.status(429).json({ error: rawMsg });
+    }
     if (isServiceUnavailableError(err)) {
       return res.status(503).json({ error: formatGeminiError(err) });
     }
@@ -370,11 +380,17 @@ async function startServer() {
 
   // --- 4-Stage Multi-File Local/Hybrid AI Engine Endpoints ---
   const handlePdfUploadExtract = (req: express.Request, res: express.Response) => {
+    if (activePdfExtractions >= MAX_CONCURRENT_PDF_EXTRACTIONS) {
+      return res.status(429).json({ error: 'هناك عملية تحليل ملفات أخرى قيد التنفيذ. انتظر اكتمالها ثم أعد المحاولة.' });
+    }
+    // Reserve the single heavy PDF slot before Multer buffers the upload.
+    activePdfExtractions += 1;
     upload.fields([
-      { name: 'files', maxCount: 24 },
+      { name: 'files', maxCount: 5 },
       { name: 'file', maxCount: 1 },
     ])(req, res, async (uploadErr) => {
       if (uploadErr) {
+        activePdfExtractions = Math.max(0, activePdfExtractions - 1);
         const msg =
           uploadErr instanceof multer.MulterError && uploadErr.code === 'LIMIT_FILE_SIZE'
             ? 'حجم أحد الملفات يتجاوز الحد الأقصى المسموح به (25 ميجابايت للملف).'
@@ -390,6 +406,10 @@ async function startServer() {
         ];
         if (filesList.length === 0) {
           return res.status(400).json({ error: 'يرجى اختيار ملف PDF أو صورة أولًا.' });
+        }
+        const totalUploadBytes = filesList.reduce((sum, file) => sum + file.size, 0);
+        if (totalUploadBytes > MAX_PDF_BATCH_BYTES) {
+          return res.status(413).json({ error: 'إجمالي الملفات يتجاوز 40 ميجابايت. ارفع ملفًا واحدًا أو قسّم الدرس إلى أجزاء.' });
         }
         const ageGroup = (req.body?.ageGroup as AgeGroup) || 'mixed';
         let clientRenderedPages: ClientRenderedPageRef[] | undefined;
@@ -424,6 +444,8 @@ async function startServer() {
         });
       } catch (err) {
         handlePdfAiError(res, err, 'تعذر تحليل الملفات المرفوعة.');
+      } finally {
+        activePdfExtractions = Math.max(0, activePdfExtractions - 1);
       }
     });
   };
