@@ -247,7 +247,7 @@ export interface PdfAnalysisReport {
   hypotheticalSections?: string[];
   suggestedCategories?: SuggestedCategoryOutline[];
   extractedVisuals?: ExtractedPdfVisual[];
-  extractionMethod?: 'nvidia_text' | 'nvidia_vision' | 'gemini_pdf' | 'pdf_parse' | 'gemini_pymupdf' | 'gemini_vision' | 'ollama_pymupdf' | 'ollama_vision' | 'local_hybrid';
+  extractionMethod?: 'nvidia_text' | 'nvidia_vision' | 'mistral_ocr_nvidia' | 'gemini_pdf' | 'pdf_parse' | 'gemini_pymupdf' | 'gemini_vision' | 'ollama_pymupdf' | 'ollama_vision' | 'local_hybrid';
 }
 
 export interface BoardPlanCategory {
