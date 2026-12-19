@@ -87,7 +87,7 @@ const PORT =
       : 3000;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 5, fieldSize: 2 * 1024 * 1024, fields: 4 },
+  limits: { fileSize: 25 * 1024 * 1024, files: 5, fieldSize: 16 * 1024 * 1024, fields: 4 },
 });
 
 let activePdfExtractions = 0;
