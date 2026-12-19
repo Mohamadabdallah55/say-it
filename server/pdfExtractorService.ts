@@ -490,14 +490,14 @@ export async function extractAndAnalyzeBatch(params: {
   const sourceFiles: SourceFileSummary[] = [];
   const collectedVisuals: ExtractedPdfVisual[] = [];
   const extraWarnings: string[] = [];
-  const providerFailures: string[] = [...imageReadFailures];
+  const imageReadFailures: string[] = [];
+  const providerFailures: string[] = imageReadFailures;
   let usedPyMuPdfAnywhere = false;
   let usedVisionAnywhere = false;
   let usedNvidiaVisionAnywhere = false;
   let globalUnitNum = 1;
 
   const images = perFileHashes.filter(item=>item.kind==='image');
-  const imageReadFailures: string[] = [];
   const imageReads = await mapLesson(images,async ({file})=>{
     const mime=inferImageMimeType(file.fileName,file.mimeType,file.buffer);
     const imageDataUrl=`data:${mime};base64,${file.buffer.toString('base64')}`;
