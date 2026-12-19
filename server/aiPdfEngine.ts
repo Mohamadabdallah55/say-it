@@ -928,6 +928,7 @@ async function generateCategoryMatrixBatch(params: {
   totalPages: number;
   avoidPrompts: string[];
   visuals?: ExtractedPdfVisual[];
+  fallbackDepth?: number;
 }): Promise<RawGeminiQuestion[]> {
   const allowedTypesText = Object.entries(QUESTION_TYPE_LABELS)
     .filter(([k]) => k !== 'pantomime_optional')
@@ -1023,7 +1024,9 @@ ${buildStrictAccuracyRules({
 نص الدرس (تركيز على نطاق صفحات الفئة ص ${startP}–${endP}):
 ${excerpt}`;
 
-  const parsed = await generateStructuredJsonWithFallback<{
+  let parsed: { questions?: RawGeminiQuestion[] } = {};
+  try {
+    parsed = await generateStructuredJsonWithFallback<{
     questions?: RawGeminiQuestion[];
   }>({
     contents: buildMultimodalContents(prompt, categoryVisuals),
@@ -1080,10 +1083,52 @@ ${excerpt}`;
         required: ['questions'],
       },
     },
-  });
+    });
+    if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+      throw new Error(`استجابة النموذج لم تتضمن أسئلة الفئة «${params.categoryPlan.name}».`);
+    }
+  } catch (error) {
+    if (isQuotaError(error) || (params.fallbackDepth ?? 0) >= 2) throw error;
 
-  if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
-    throw new Error(`استجابة النموذج لم تتضمن أسئلة الفئة «${params.categoryPlan.name}».`);
+    const fallbackDepth = (params.fallbackDepth ?? 0) + 1;
+    const recovered: RawGeminiQuestion[] = [];
+    console.warn('[pdf-generation] category batch empty/failed; retrying smaller batches', {
+      categoryId: params.categoryPlan.id,
+      categoryNumber: params.categoryNumber,
+      fallbackDepth,
+      error: formatGeminiError(error),
+    });
+
+    if (fallbackDepth === 1) {
+      for (let teamIdx = 0; teamIdx < params.teamCount; teamIdx++) {
+        const teamQuestions = await generateCategoryMatrixBatch({
+          ...params,
+          teamCount: 1,
+          fallbackDepth,
+        });
+        recovered.push(...teamQuestions.map((question) => ({
+          ...question,
+          teamIndex: teamIdx,
+        })));
+      }
+    } else {
+      for (const difficulty of tiersOrder) {
+        const difficultyQuestions = await generateCategoryMatrixBatch({
+          ...params,
+          teamCount: 1,
+          selectedDifficulties: [difficulty],
+          fallbackDepth,
+        });
+        recovered.push(...difficultyQuestions.map((question) => ({
+          ...question,
+          teamIndex: 0,
+          difficulty,
+        })));
+      }
+    }
+
+    if (recovered.length === 0) throw error;
+    return recovered;
   }
 
   return verifyQuestionsWithSource(normalizeGeminiQuestionList(
