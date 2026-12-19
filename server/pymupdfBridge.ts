@@ -209,6 +209,42 @@ export async function renderPdfPagesWithPyMuPdf(
   }
 }
 
+
+export async function processPdfPageBatchesWithPyMuPdf(
+  buffer: Buffer,
+  pageNumbers: number[],
+  processBatch: (pages: PyMuPdfRenderedPage[]) => Promise<void>,
+  batchSize = 2,
+): Promise<void> {
+  if (!Array.isArray(pageNumbers) || batchSize < 1 || batchSize > 3) {
+    throw new Error('PyMuPDF: حجم دفعة العرض غير صالح.');
+  }
+  const probe = await probePyMuPdf();
+  if (!probe.available || !probe.pythonBin) throw new Error(probe.error || 'PyMuPDF غير متوفر لعرض صفحات PDF.');
+  const workDir = await fs.mkdtemp(path.join(tmpdir(), 'yemken-fitz-batches-'));
+  const pdfPath = path.join(workDir, 'input.pdf');
+  try {
+    await fs.writeFile(pdfPath, buffer);
+    for (let offset = 0; offset < pageNumbers.length; offset += batchSize) {
+      const batch = pageNumbers.slice(offset, offset + batchSize);
+      const { stdout } = await execFileAsync(
+        probe.pythonBin,
+        [PYMUPDF_SCRIPT_PATH, 'render', pdfPath, batch.join(',')],
+        { timeout: 45_000, maxBuffer: 24 * 1024 * 1024 },
+      );
+      const parsed = JSON.parse(stdout) as { available?: boolean; pages?: PyMuPdfRenderedPage[]; error?: string };
+      if (!parsed.available || !Array.isArray(parsed.pages)) {
+        throw new Error(parsed.error || 'PyMuPDF تعذر عليه عرض صفحات PDF.');
+      }
+      await processBatch(parsed.pages);
+    }
+  } catch (err) {
+    throw new Error('تعذر تجهيز صفحات PDF للقراءة: ' + (err instanceof Error ? err.message : String(err)));
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 export async function cropPdfRegionWithPyMuPdf(
   buffer: Buffer,
   pageNumber: number,
