@@ -1,4 +1,4 @@
-import {nvidiaConfigured, nvidiaModel} from './nvidia';
+import {nvidiaConfigured, nvidiaModel, nvidiaParseDocument} from './nvidia';
 import crypto from 'node:crypto';
 import { ThinkingLevel, Type } from '@google/genai';
 import { PDFParse } from 'pdf-parse';
@@ -238,28 +238,17 @@ async function analyzeImageWithVisionModel(params: {
 
 أعد JSON فقط بالحقول: extractedText, visualCaption, visualType, hasEducationalContent.`;
 
-  const payload = await generateStructuredJsonWithFallback<{
-    extractedText?: string;
-    visualCaption?: string;
-    visualType?: string;
-    hasEducationalContent?: boolean;
-  }>({
-    contents: {
-      parts: [
-        { text: promptText },
-        {
-          inlineData: stripDataUrlPrefix(params.imageDataUrl),
-        },
-      ],
-    },
-    contextLabel: `تحليل بصري واستخراج النص من ${params.fileName} (ص ${params.pageNumber})`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      systemInstruction:
-        params.captionOnly ? 'صف الشكل باختصار وبلا اختلاق.' : 'أنت محرك رؤية وقراءة تعليمية عربي فائق الدقة. استخرج كل النصوص والجداول والبيانات الظاهرة في الصورة بدقة حرفية دون اختلاق.',
-      responseMimeType: 'application/json',
-    },
-  });
+  const parsedContent = await nvidiaParseDocument({ imageDataUrl: params.imageDataUrl, fileName: params.fileName });
+  const extractedText = parsedContent
+    .replace(/<x_[^>]+>|<y_[^>]+>|<class_[^>]+>/g, '')
+    .replace(/\\n{3,}/g, '\\n\\n')
+    .trim();
+  const visualType = /\\\\begin\\{tabular\\}|<class_Table>/i.test(parsedContent) ? 'table'
+    : /<class_Chart>|chart|رسم بياني/i.test(parsedContent) ? 'chart'
+    : /<class_Picture>|<class_Diagram>/i.test(parsedContent) ? 'diagram' : 'page_scan';
+  const visualCaption = extractedText
+    ? (params.captionOnly ? 'شكل تعليمي يحتوي على: ' : 'محتوى الصفحة: ') + extractedText.slice(0, 240)
+    : 'صفحة مصوّرة؛ لم يُستخرج نص واضح منها.';
 
   return {
     extractedText: (payload.extractedText || '').replace(/[^\S\n]+/g, ' ').trim(),
