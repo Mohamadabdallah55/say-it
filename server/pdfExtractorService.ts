@@ -1,4 +1,4 @@
-import {nvidiaConfigured, nvidiaModel} from './nvidia';
+import {nvidiaConfigured, nvidiaLesson, nvidiaModel} from './nvidia';
 import crypto from 'node:crypto';
 import { ThinkingLevel, Type } from '@google/genai';
 import { PDFParse } from 'pdf-parse';
@@ -224,6 +224,7 @@ async function analyzeImageWithVisionModel(params: {
   visualCaption: string;
   visualType: string;
   hasEducationalContent: boolean;
+  provider?: 'mistral' | 'nvidia';
 }> {
   // Mistral is deliberately restricted to OCR. NVIDIA receives only the resulting
   // text later, where it plans categories and generates/verifies quiz questions.
@@ -236,8 +237,37 @@ async function analyzeImageWithVisionModel(params: {
     };
   }
 
+  const runNvidiaVisionOcr = async (mimeType: string, imageBase64: string) => {
+    if (!nvidiaConfigured()) {
+      throw new Error('MISTRAL: خدمة OCR تتطلب اشتراكًا، وNVIDIA Vision غير مهيأ كبديل.');
+    }
+    const prompt = [
+      'استخرج النص الظاهر في الصورة حرفيًا لأغراض تعليمية.',
+      'حافظ على اللغة الأصلية (العربية أو الإنجليزية)، والعناوين، والترقيم، والمعادلات، والجداول وترتيبها.',
+      'لا تلخّص، ولا تخترع كلمات غير واضحة. ضع [غير واضح] فقط عند تعذر القراءة.',
+      'أعد النص المستخرج فقط دون مقدمة أو تعليق.',
+      'إذا كانت الصورة تحتوي على أسئلة، انسخ السؤال والخيارات كما هي ولا تحلها.',
+    ].join('\\n');
+    const extractedText = await nvidiaLesson({
+      contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType, data: imageBase64 } }] }],
+      config: { systemInstruction: 'أنت محرك OCR دقيق. مهمتك نسخ النص المرئي فقط دون استنتاج أو إعادة صياغة.', maxOutputTokens: 4096 },
+    });
+    if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('NVIDIA: لم يُرجع استخراج الصورة أي نص.');
+    return {
+      extractedText: extractedText.trim(),
+      visualCaption: 'نص مستخرج بواسطة NVIDIA Vision من ' + params.fileName + '، صفحة ' + params.pageNumber,
+      visualType: 'page_scan',
+      hasEducationalContent: true,
+      provider: 'nvidia' as const,
+    };
+  };
+
   const key = process.env.MISTRAL_API_KEY?.trim();
-  if (!key) throw new Error('MISTRAL: مفتاح OCR غير مهيأ على الخادم (MISTRAL_API_KEY).');
+  if (!key) {
+    const matchWithoutKey = /^data:(image\\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(params.imageDataUrl.trim());
+    if (!matchWithoutKey) throw new Error('MISTRAL: تعذر تجهيز الصورة بصيغة Base64 صالحة.');
+    return runNvidiaVisionOcr(matchWithoutKey[1], matchWithoutKey[2]);
+  }
 
   const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(params.imageDataUrl.trim());
   if (!match) throw new Error('MISTRAL: تعذر تجهيز الصورة بصيغة Base64 صالحة.');
@@ -279,6 +309,10 @@ async function analyzeImageWithVisionModel(params: {
 
     if (response.ok) break;
     lastStatus = response.status;
+    if (response.status === 402) {
+      await response.text().catch(() => '');
+      return runNvidiaVisionOcr(mimeType, imageBase64);
+    }
     const requestId = response.headers.get('x-request-id') || response.headers.get('request-id') || '';
     const retryAfter = response.headers.get('retry-after');
     const raw = await response.text().catch(() => '');
@@ -343,6 +377,7 @@ async function analyzeImageWithVisionModel(params: {
     visualCaption: `نص تعليمي مستخرج بواسطة Mistral OCR من ${params.fileName}، صفحة ${params.pageNumber}`,
     visualType: 'page_scan',
     hasEducationalContent: true,
+    provider: 'mistral',
   };
 }
 
@@ -605,6 +640,8 @@ export async function extractAndAnalyzeBatch(params: {
   const extraWarnings: string[] = [];
   let usedPyMuPdfAnywhere = false;
   let usedVisionAnywhere = false;
+  let usedMistralOcrAnywhere = false;
+  let usedNvidiaVisionAnywhere = false;
   let globalUnitNum = 1;
 
   const images = perFileHashes.filter(item=>item.kind==='image');
@@ -630,7 +667,11 @@ export async function extractAndAnalyzeBatch(params: {
       const extractedText=read?.extractedText || '';
       const visualCaption=read?.visualCaption || `صورة تعليمية: ${file.fileName}`;
       const visualType=read?.visualType || 'illustration';
-      if (extractedText) usedVisionAnywhere=true;
+      if (extractedText) {
+        usedVisionAnywhere = true;
+        if (read?.provider === 'mistral') usedMistralOcrAnywhere = true;
+        if (read?.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
+      }
       else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}». جرّب صورة أوضح.`);
 
       if (extractedText) {
@@ -761,14 +802,18 @@ export async function extractAndAnalyzeBatch(params: {
               fileName: file.fileName,
               pageNumber: rendered.pageNumber,
             });
-            return { pageNumber: rendered.pageNumber, text: result.extractedText.trim(), error: null as unknown };
+            return { pageNumber: rendered.pageNumber, text: result.extractedText.trim(), provider: result.provider, error: null as unknown };
           } catch (error) {
             if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
             return { pageNumber: rendered.pageNumber, text: '', error };
           }
         }));
         for (const result of batchResults) {
-          if (result.text) ocrByPage.set(result.pageNumber, result.text);
+          if (result.text) {
+            ocrByPage.set(result.pageNumber, result.text);
+            if (result.provider === 'mistral') usedMistralOcrAnywhere = true;
+            if (result.provider === 'nvidia') usedNvidiaVisionAnywhere = true;
+          }
           else missed.push(result.pageNumber);
         }
       }, 2);
@@ -943,7 +988,9 @@ ${representativeText}`;
   });
 
   const extractionMethod: PdfAnalysisReport['extractionMethod'] =
-    nvidiaConfigured() ? (usedVisionAnywhere ? 'mistral_ocr_nvidia' : 'nvidia_text') :
+    usedNvidiaVisionAnywhere ? 'nvidia_vision' :
+    usedMistralOcrAnywhere && nvidiaConfigured() ? 'mistral_ocr_nvidia' :
+    nvidiaConfigured() ? 'nvidia_text' :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
   const report: PdfAnalysisReport = {
