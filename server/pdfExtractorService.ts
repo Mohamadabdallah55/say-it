@@ -225,31 +225,20 @@ async function analyzeImageWithVisionModel(params: {
   visualType: string;
   hasEducationalContent: boolean;
 }> {
-  const promptText = params.captionOnly
-    ? `صف الشكل التعليمي الظاهر في الصورة باختصار ودقة. لا تنسخ النصوص كاملة؛ المطلوب وصف العناصر المهمة وتحديد نوع الشكل وهل له محتوى تعليمي. أعد JSON فقط: {"extractedText":"","visualCaption":"وصف مختصر","visualType":"diagram","hasEducationalContent":true}. استخدم false فقط للزخارف أو الصور الفارغة. لا تخترع أي تفاصيل.`
-    : `حلّل هذه الصورة التعليمية بدقة تامة (الملف: "${params.fileName}"، موضع/صفحة ${params.pageNumber})${
-    params.contextHint ? ` ضمن موضوع: ${params.contextHint}` : ''
-  }.
-المطلوب استخراج كل المحتوى التعليمي الحقيقي دون اختلاق أي معلومة:
-1. extractedText: انسخ جميع النصوص والعناوين والجداول والمعادلات والأرقام والبيانات الظاهرة في الصورة بدقة بالعربية (أو لغتها الأصلية مع التوضيح). إذا احتوت الصورة على جدول، حوّله إلى سطور واضحة بصيغة (العمود: القيمة | ...). إذا احتوت على رسم أو خريطة أو مخطط، صف تفاصيله وعناصره بدقة لاستخدامها في الأسئلة.
-2. visualCaption: وصف عربي دقيق ومختصر لما يعرضه الشكل أو الصورة (بدون كشف إجابة مباشرة إن أمكن).
-3. visualType: أحد القيم [diagram, map, chart, table, photo, illustration, page_scan].
-4. hasEducationalContent: true إذا كانت تحتوي محتوى علميًا أو تعليميًا، أو false فقط إن كانت مجرد شعار زخرفي أو صفحة فارغة.
-
-أعد JSON فقط بالحقول: extractedText, visualCaption, visualType, hasEducationalContent.`;
-
-  const parsedContent = await nvidiaParseDocument({ imageDataUrl: params.imageDataUrl, fileName: params.fileName });
+  const parsedContent = await nvidiaParseDocument({
+    imageDataUrl: params.imageDataUrl,
+    fileName: params.fileName,
+  });
   const extractedText = parsedContent
     .replace(/<x_[^>]+>|<y_[^>]+>|<class_[^>]+>/g, '')
-    .replace(/\\n{3,}/g, '\\n\\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
-  const visualType = /\\\\begin\\{tabular\\}|<class_Table>/i.test(parsedContent) ? 'table'
+  const visualType = /tabular|<class_Table>/i.test(parsedContent) ? 'table'
     : /<class_Chart>|chart|رسم بياني/i.test(parsedContent) ? 'chart'
     : /<class_Picture>|<class_Diagram>/i.test(parsedContent) ? 'diagram' : 'page_scan';
   const visualCaption = extractedText
     ? (params.captionOnly ? 'شكل تعليمي يحتوي على: ' : 'محتوى الصفحة: ') + extractedText.slice(0, 240)
     : 'صفحة مصوّرة؛ لم يُستخرج نص واضح منها.';
-
   return {
     extractedText: extractedText.replace(/[^\S\n]+/g, ' ').trim(),
     visualCaption,
