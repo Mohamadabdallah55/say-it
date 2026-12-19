@@ -241,7 +241,7 @@ async function analyzeImageWithVisionModel(params: {
 
   const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(params.imageDataUrl.trim());
   if (!match) throw new Error('MISTRAL: تعذر تجهيز الصورة بصيغة Base64 صالحة.');
-  const [, mimeType, imageBase64] = match;
+  const mimeType = match[1];
   if (!/^image\/(png|jpeg|webp|gif|bmp|tiff|avif|heic|heif)$/i.test(mimeType)) {
     throw new Error('MISTRAL: صيغة الصورة غير مدعومة للقراءة.');
   }
@@ -339,7 +339,7 @@ async function analyzeImageWithVisionModel(params: {
   }
 
   return {
-    extractedText: extractedText.replace(/[^\\S\\n]+/g, ' ').trim(),
+    extractedText: extractedText.replace(/[^\S\n]+/g, ' ').trim(),
     visualCaption: `نص تعليمي مستخرج بواسطة Mistral OCR من ${params.fileName}، صفحة ${params.pageNumber}`,
     visualType: 'page_scan',
     hasEducationalContent: true,
@@ -707,7 +707,7 @@ export async function extractAndAnalyzeBatch(params: {
               if (!vis.hasEducationalContent) continue;
               caption = vis.visualCaption;
               visualType = vis.visualType;
-              usedVisionAnywhere = true;
+              // OCR does not interpret embedded diagram semantics; retain a neutral caption.
             } catch {
               // Keep deterministic caption if vision analysis skipped
             }
@@ -763,7 +763,7 @@ export async function extractAndAnalyzeBatch(params: {
             });
             return { pageNumber: rendered.pageNumber, text: result.extractedText.trim(), error: null as unknown };
           } catch (error) {
-            if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+            if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
             return { pageNumber: rendered.pageNumber, text: '', error };
           }
         }));
@@ -773,7 +773,7 @@ export async function extractAndAnalyzeBatch(params: {
         }
       }, 2);
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith('NVIDIA:')) throw error;
+      if (error instanceof Error && /^(NVIDIA|MISTRAL):/.test(error.message)) throw error;
       missed.push(...scanPageNumbers);
     }
     const missedSet = new Set(missed);
@@ -943,7 +943,7 @@ ${representativeText}`;
   });
 
   const extractionMethod: PdfAnalysisReport['extractionMethod'] =
-    nvidiaConfigured() ? (usedVisionAnywhere ? 'nvidia_vision' : 'nvidia_text') :
+    nvidiaConfigured() ? (usedVisionAnywhere ? 'mistral_ocr+nvidia' : 'nvidia_text') :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
   const report: PdfAnalysisReport = {
