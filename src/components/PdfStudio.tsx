@@ -44,8 +44,9 @@ import { QuestionMedia } from './QuestionMedia';
 import { TopNavHeader } from './TopNavHeader';
 
 interface LocalAiStatusSummary {
-  engine: 'groq' | 'gemini' | 'nvidia' | 'openai' | 'unavailable';
+  engine: 'ollama' | 'groq' | 'gemini' | 'nvidia' | 'openai' | 'unavailable';
   configured: boolean;
+  questionFallback?: 'ollama' | 'nvidia' | null;
   selectedTextModel: string | null;
   selectedVisionModel: string | null;
   pymupdfAvailable: boolean;
@@ -157,6 +158,8 @@ export function PdfStudio({
   const [analysis, setAnalysis] = useState<PdfAnalysisReport | null>(
     initialDeck?.pdfAnalysis ?? null,
   );
+  const [allowNvidia, setAllowNvidia] = useState(true);
+  const [reviewEdited, setReviewEdited] = useState(false);
   const [rawText, setRawText] = useState<string>('');
   const [extractedPages, setExtractedPages] = useState<Array<{ num: number; text: string }>>([]);
   const [extractedVisuals, setExtractedVisuals] = useState<ExtractedPdfVisual[]>(
@@ -241,6 +244,10 @@ export function PdfStudio({
       setError('يرجى اختيار ملف PDF أو صورة واحدة على الأقل.');
       return;
     }
+    if (filesInput.length > 16 || filesInput.reduce((total,file)=>total+file.size,0)>40*1024*1024) {
+      setError('ارفع حتى 16 ملفًا بمجموع لا يتجاوز 40 ميجابايت.');
+      return;
+    }
     for (const f of filesInput) {
       if (!isSupportedBatchFile(f)) {
         setError(`صيغة الملف «${f.name}» غير مدعومة. الصيغ المدعومة: PDF، PNG، JPG، WEBP.`);
@@ -267,10 +274,15 @@ export function PdfStudio({
 
     try {
       const formData = new FormData();
-      for (const f of filesInput) {
+      if (filesInput.length > 16 || filesInput.reduce((total,file)=>total+file.size,0)>40*1024*1024) {
+      setError('ارفع حتى 16 ملفًا بمجموع لا يتجاوز 40 ميجابايت.');
+      return;
+    }
+    for (const f of filesInput) {
         formData.append('files', f);
       }
       formData.append('ageGroup', ageGroup);
+      formData.append('allowNvidia',String(allowNvidia && localStatus?.questionFallback === 'nvidia'));
 
       // If server PyMuPDF is absent and PDFs are present, pre-render pages client-side so scanned PDFs still get OCR
       const pdfFiles = filesInput.filter(isPdfBatchFile);
@@ -323,6 +335,7 @@ export function PdfStudio({
         }
       }
 
+      setReviewEdited(false);
       setAnalysis(data.report);
       setRawText(typeof data.rawText === 'string' ? data.rawText : '');
       setExtractedPages(Array.isArray(data.pages) ? data.pages : []);
@@ -356,17 +369,31 @@ export function PdfStudio({
       `المرحلة 2–3/4: تصميم خطة ${categoryCount} فئات رئيسية متخصصة لـ ${teamCount} فرق وتوزيع التغطية على كامل المحتوى...`,
     );
     try {
+      let current = analysis;
+      let source = rawText;
+      if (reviewEdited) {
+        if (extractedPages.some(page => !page.text.trim())) throw new Error('أكمل نص كل صفحة قبل بناء الخطة.');
+        source = extractedPages.map(p => `[صفحة ${p.num}] ${p.text.trim()}`).join('\n');
+        const bytes = new TextEncoder().encode(JSON.stringify([analysis.fileHash, source]));
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const fileHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+        current = { ...analysis, fileHash, extractedVisuals: [] };
+        setAnalysis(current);
+        setRawText(source);
+        setReviewEdited(false);
+      }
       const res = await staffPdfFetch('/api/pdf/plan-board', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fileHash: analysis.fileHash,
-          analysis,
+          fileHash: current.fileHash,
+          allowNvidia: allowNvidia && localStatus?.questionFallback === 'nvidia',
+          analysis: current,
           teamCount,
           desiredCategoriesCount: categoryCount,
           selectedDifficulties,
           ageGroup,
-          ...(rawText ? { rawText } : {}),
+          ...(source ? { rawText: source } : {}),
           ...(extractedPages.length > 0 ? { pages: extractedPages } : {}),
         }),
       });
@@ -390,6 +417,10 @@ export function PdfStudio({
     if ((!activeAnalysis || !activePlan) || inFlightRef.current) return;
 
     if (resumeJob) {
+      setReviewEdited(false);
+      setExtractedPages([]);
+      setExtractedVisuals([]);
+      setRawText('');
       setAnalysis(resumeJob.analysis);
       setPlan(resumeJob.plan);
       setSelectedDifficulties(resumeJob.selectedDifficulties);
@@ -433,14 +464,15 @@ export function PdfStudio({
           ...(resumeJob ? { resumeJobId: resumeJob.jobId } : {}),
           includeBackups: false,
           stream: true,
-          ...(rawText ? { rawText } : {}),
-          ...(extractedPages.length > 0 ? { pages: extractedPages } : {}),
-          ...(extractedVisuals.length > 0 ? { extractedVisuals } : {}),
+          allowNvidia: allowNvidia && localStatus?.questionFallback === 'nvidia',
+          ...(!resumeJob && rawText ? { rawText } : {}),
+          ...(!resumeJob && extractedPages.length > 0 ? { pages: extractedPages } : {}),
+          ...(!resumeJob && extractedVisuals.length > 0 ? { extractedVisuals } : {}),
         }),
       });
 
       const contentType = res.headers.get('content-type') || '';
-      let finalData: { error?: string; deck?: QuizDeck; message?: string } | null = null;
+      let finalData: { quotaStopped?: boolean; error?: string; deck?: QuizDeck; message?: string } | null = null;
 
       if (contentType.includes('text/event-stream') && res.body) {
         const reader = res.body.getReader();
@@ -480,7 +512,9 @@ export function PdfStudio({
                 // Ignore storage quota
               }
             }
-            if (evName === 'progress') {
+            if (evName === 'waiting' && payload.message) {
+              setBusyMessage(payload.message);
+            } else if (evName === 'progress') {
               setGenProgress({
                 categoryIndex: payload.categoryIndex ?? 1,
                 totalCategories: payload.totalCategories ?? activePlan.categories.length,
@@ -503,6 +537,9 @@ export function PdfStudio({
 
       if (!finalData?.deck) throw new Error(finalData?.error || 'تعذر توليد مصفوفة الأسئلة.');
 
+      if (finalData.quotaStopped) {
+        throw new Error(finalData.message + ' تم حفظ التقدم. استأنف من جلسات التوليد المحفوظة في شاشة الرفع.');
+      }
       try {
         window.localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
       } catch {
@@ -830,6 +867,13 @@ export function PdfStudio({
               </div>
             )}
 
+            {localStatus?.questionFallback === 'nvidia' && (
+              <label className="flex items-center gap-2 text-sm font-bold">
+                <input type="checkbox" checked={allowNvidia} disabled={Boolean(busyMessage)}
+                  onChange={e=>setAllowNvidia(e.target.checked)} />
+                السماح بإرسال محتوى الدرس إلى NVIDIA للقراءة والتحليل والتوليد عند تعذّر Groq
+              </label>
+            )}
             {/* Resumable Interrupted Jobs Banner */}
             {resumableJobs.length > 0 && (
               <div className="bg-[#EDE7F6] border-2 border-[#63349B] rounded-2xl p-4 space-y-3">
@@ -901,7 +945,7 @@ export function PdfStudio({
                   : 'اختر ملفات PDF أو صورًا من جهازك (متعدد)'}
               </span>
               <span className="text-xs font-bold text-[#1F112E]/65">
-                يدعم رفع عدة ملفات PDF + صور (PNG / JPG / WEBP) حتى 25 ميجابايت للملف • عربي وإنجليزي
+                حتى 16 ملف PDF أو صورة (PNG / JPG / WEBP) • 25 ميجابايت للملف و40 للمجموع
               </span>
               <input
                 type="file"
@@ -1062,6 +1106,26 @@ export function PdfStudio({
         {/* STEP 2: Automatic Analysis Report */}
         {step === 'analysis' && analysis && (
           <div className="space-y-5">
+            {extractedPages.length > 0 && (
+              <details className="game-card-frame rounded-3xl p-5">
+                <summary className="cursor-pointer font-display font-black">راجع النص المستخرج قبل توليد الأسئلة</summary>
+                <p className="my-3 text-sm">قارن النص بالصور وصحّح أي خطأ، خصوصًا في الآيات والأسماء. أي تعديل ينشئ خطة جديدة.</p>
+                {extractedPages.map((page, index) => (
+                  <details key={page.num} className="py-2">
+                    <summary className="cursor-pointer font-bold">الصفحة {page.num}</summary>
+                    <textarea dir="auto" aria-label={`نص الصفحة ${page.num}`} rows={9}
+                      className="w-full rounded-xl border-2 bg-white p-3 leading-8"
+                      value={page.text} disabled={Boolean(busyMessage)}
+                      onChange={event => {
+                        const text = event.target.value;
+                        setExtractedPages(prev => prev.map((p, i) => i === index ? {...p, text} : p));
+                        setReviewEdited(true);
+                        setPlan(null);
+                      }} />
+                  </details>
+                ))}
+              </details>
+            )}
             <div className="game-card-frame rounded-3xl p-6 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -1307,6 +1371,12 @@ export function PdfStudio({
                   <h2 className="font-display font-black text-2xl">
                     خطة الفئات المتخصصة ({plan.categories.length} فئات × {plan.teamCount || teamCount} فرق)
                   </h2>
+                  {localStatus?.questionFallback === 'ollama' && <p>يتولى Ollama على الخادم إكمال الأسئلة عند تعذّر Groq.</p>}
+                  {localStatus?.questionFallback === 'nvidia' && (<label className="flex items-center gap-2 mt-3 text-sm font-bold">
+                    <input type="checkbox" checked={allowNvidia} disabled={Boolean(busyMessage)}
+                      onChange={e => setAllowNvidia(e.target.checked)} />
+                    السماح بإرسال محتوى الدرس إلى NVIDIA لتوليد الأسئلة والتحقق منها إذا تعذّر Groq
+                  </label>)}
                   <p className="text-xs font-bold text-[#291B40]/75 mt-0.5">
                     مشتقة مباشرة من محتوى الدرس مع خريطة تغطية كاملة من الصفحة الأولى حتى الأخيرة وتوزيع متوازن للمواضيع الفرعية.
                   </p>
