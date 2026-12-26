@@ -1116,16 +1116,10 @@ ${excerpt}`;
     const normalizedQuestions = normalizeGeminiQuestionList(
       parsed.questions, params.pages, false, params.visuals ?? [], params.sourceUnits,
     );
-    if (normalizedQuestions.length === 0) {
-      throw new Error(`لم تجتز أسئلة الفئة «${params.categoryPlan.name}» مطابقة اقتباس المصدر والصفحة.`);
-    }
-    const verifiedQuestions = await verifyQuestionsWithSource(normalizedQuestions);
-    if (verifiedQuestions.length === 0) {
-      throw new Error(`لم يجتز أي سؤال من الفئة «${params.categoryPlan.name}» التحقق من المصدر.`);
-    }
-    return verifiedQuestions;
+    // Rejected content goes through targeted repair, not recursive full-category retries.
+    return await verifyQuestionsWithSource(normalizedQuestions);
   } catch (error) {
-    if (isQuotaError(error) || /HTTP (401|403)/.test(String(error)) || (params.fallbackDepth ?? 0) >= 2) throw error;
+    if (isQuotaError(error) || /HTTP (401|403|5\d\d)|تعذر الاتصال|انتهت المهلة/.test(String(error)) || (params.fallbackDepth ?? 0) >= 2) throw error;
 
     const fallbackDepth = (params.fallbackDepth ?? 0) + 1;
     const recovered: RawGeminiQuestion[] = [];
@@ -1239,6 +1233,7 @@ function isDuplicateQuestionPrompt(
 async function generateMissingMatrixSlotsBatch(params: {
   missingSlots: MissingMatrixSlot[];
   localPages?: Array<{num:number; text:string}>;
+  retry?: boolean;
   sourceText: string;
   pages: Array<{ num: number; text: string }>;
   sourceUnits?: SourceUnitRef[];
@@ -1264,16 +1259,19 @@ async function generateMissingMatrixSlotsBatch(params: {
     .map(([k, label]) => `${k} (${label})`)
     .join('، ');
 
-  const keywords = params.missingSlots.flatMap((s) =>
-    [s.categoryName, s.subtopicHint || ''].filter(Boolean),
-  );
+  // A single verifier call can check up to eight candidates. Keep the extra
+  // suggestions in memory and only commit one approved question per open slot.
+  const copies = params.missingSlots.length === 1 ? 4 : params.missingSlots.length <= 3 ? 2 : 1;
+  const candidates = Array.from({ length: copies }, () => params.missingSlots).flat();
+  const scope = params.localPages?.length ? params.localPages : params.pages;
+  const focused = params.retry ? [...scope].reverse() : scope;
+  const keywords = params.missingSlots.flatMap(s => [s.categoryName, s.subtopicHint || ''].filter(Boolean));
   const excerpt = buildCategoryFocusedExcerpt(
-    params.pages,
-    params.sourceText,
-    keywords,
-    5400,
+    focused, focused.map(p => `[صفحة ${p.num}] ${p.text}`).join('\n') || params.sourceText,
+    keywords, params.missingSlots.length === 1 ? 3200 : 5400,
   );
-  const batchVisuals = (params.visuals ?? []).filter(v => v.visualType !== 'page_scan').slice(0, 1);
+  const batchVisuals = (params.visuals ?? []).filter(v =>
+    v.visualType !== 'page_scan' && focused.some(p => p.num === v.pageNumber)).slice(0, 1);
 
   const slotsDesc = params.missingSlots
     .map(
@@ -1284,10 +1282,11 @@ async function generateMissingMatrixSlotsBatch(params: {
 
   const prompt = `بناءً على نظام التحقق الذاتي، هناك ${params.missingSlots.length} خانة ناقصة أو مستبعدة تحتاج لتوليد أسئلة بديلة جديدة تمامًا ومختلفة كليًا عن الأسئلة السابقة.
 
+${params.retry ? 'لم تنجح المحاولة السابقة. غيّر الفقرة وزاوية السؤال، واستخدم إجابة قصيرة من النص ودليلًا حرفيًا كاملًا دون إعادة صياغة الدليل.' : ''}
 الخانات المطلوب استكمالها بدقة:
 ${slotsDesc}
 
-أرجع سؤالًا واحدًا لكل خانة أعلاه بنفس categoryId و teamIndex و difficulty دون أي تكرار أو تشابه مع الأسئلة المستبعدة أو الموجودة.
+أرجع ${candidates.length} عناصر في slots، بواقع ${copies} لكل خانة أعلاه. اختر لكل بديل معلومة مختلفة واقتباسًا حرفيًا مختلفًا. حافظ على نفس categoryId و teamIndex و difficulty دون أي تكرار أو تشابه مع الأسئلة المستبعدة أو الموجودة.
 ${buildVisualPromptSection(batchVisuals)}
 
 ${buildStrictAccuracyRules({
@@ -1306,11 +1305,11 @@ ${excerpt}`;
   }>({
     contents: buildMultimodalContents(prompt, batchVisuals),
     constrainLocalSchema: true,
-    localBatch: {key:'slots', pages:params.localPages ?? params.pages, slots:params.missingSlots, avoid:params.avoidPrompts, ageGroup:params.ageGroup},
+    localBatch: {key:'slots', pages:focused, slots:candidates, avoid:params.avoidPrompts, ageGroup:params.ageGroup},
     contextLabel: `التحقق الذاتي واستكمال ${params.missingSlots.length} خانة ناقصة`,
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      maxOutputTokens: 250 + params.missingSlots.length * 420,
+      maxOutputTokens: 250 + candidates.length * 420,
       systemInstruction:
         'أنت خبير وضع اختبارات تعليمية عربية. استكمل جميع الخانات الناقصة في المصفوفة بأسئلة جديدة وفريدة ومطابقة تمامًا للمستوى المطلوب والنص والصور المرفقة.',
       responseMimeType: 'application/json',
@@ -1621,7 +1620,27 @@ export async function generateBoardFromPlan(params: {
   };
 
   try {
-    // 1. Sequential Category-by-Category Generation with per-category checkpointing
+    // Overlap remote generation only. Accept, de-duplicate and checkpoint in order.
+    // Settle errors immediately even if an earlier category stops the job.
+    const startCategory = (catIdx: number) => {
+      const catPlan = categoryPlans[catIdx];
+      return generateCategoryMatrixBatch({
+        categoryPlan: catPlan,
+        categoryNumber: catIdx + 1,
+        totalCategories: categoryPlans.length,
+        teamCount,
+        selectedDifficulties,
+        sourceText: resolvedText.fullText,
+        pages,
+        sourceUnits: resolvedText.sourceUnits,
+        analysis: effectiveAnalysis,
+        ageGroup: effectiveAgeGroup,
+        totalPages: resolvedText.totalPages,
+        avoidPrompts: [...seenPromptsRaw, ...(deck.rejectedLog ?? []).map((r) => r.prompt)],
+        visuals: resolvedVisuals,
+      }).then(batch => ({batch}), (error: unknown) => ({error}));
+    };
+    let prefetched: ReturnType<typeof startCategory> | undefined;
     for (let catIdx = 0; catIdx < categoryPlans.length; catIdx++) {
       const catPlan = categoryPlans[catIdx];
       if (completedCategoryIds.has(catPlan.id)) {
@@ -1651,21 +1670,15 @@ export async function generateBoardFromPlan(params: {
 
       const countBeforeBatch = addedCount;
       const rejectedBeforeBatch = rejectedCount;
-      const batch = await generateCategoryMatrixBatch({
-        categoryPlan: catPlan,
-        categoryNumber: catIdx + 1,
-        totalCategories: categoryPlans.length,
-        teamCount,
-        selectedDifficulties,
-        sourceText: resolvedText.fullText,
-        pages,
-        sourceUnits: resolvedText.sourceUnits,
-        analysis: effectiveAnalysis,
-        ageGroup: effectiveAgeGroup,
-        totalPages: resolvedText.totalPages,
-        avoidPrompts: [...seenPromptsRaw, ...(deck.rejectedLog ?? []).map((r) => r.prompt)],
-        visuals: resolvedVisuals,
-      });
+      const pending = prefetched ?? startCategory(catIdx);
+      prefetched = undefined;
+      const next = categoryPlans[catIdx + 1];
+      if (next && !completedCategoryIds.has(next.id) && !process.env.LESSON_OLLAMA_MODEL) {
+        prefetched = startCategory(catIdx + 1);
+      }
+      const outcome = await pending;
+      if ('error' in outcome) throw outcome.error;
+      const batch = outcome.batch;
 
       const occupied = new Set<string>(
         deck.questions
@@ -1772,6 +1785,7 @@ export async function generateBoardFromPlan(params: {
       });
       const healedBatch = await generateMissingMatrixSlotsBatch({
         missingSlots: repairSlots,
+        retry: healPass > 1,
         localPages: pages.filter(p => repairSlots.some(slot => {
           const range = categoryPlans.find(c => c.id === slot.categoryId)?.pageRange;
           return !range || (p.num >= range.startPage && p.num <= range.endPage);
@@ -1793,36 +1807,10 @@ export async function generateBoardFromPlan(params: {
 
       for (let i = 0; i < healedBatch.length; i++) {
         const item = healedBatch[i];
-        const diff: Difficulty = selectedDifficulties.includes(item.difficulty)
-          ? item.difficulty
-          : repairSlots[i]?.difficulty ?? selectedDifficulties[0];
-
-        let matchedSlot = repairSlots.find(
-          (s) =>
-            remainingAfterHeal.has(`${s.categoryId}:${s.teamIndex}:${s.difficulty}`) &&
-            s.categoryId === item.categoryId &&
-            s.teamIndex === item.teamIndex &&
-            s.difficulty === diff,
-        );
-        if (!matchedSlot) {
-          matchedSlot = repairSlots.find(
-            (s) =>
-              remainingAfterHeal.has(`${s.categoryId}:${s.teamIndex}:${s.difficulty}`) &&
-              s.categoryId === item.categoryId &&
-              s.difficulty === diff,
-          );
-        }
-        if (!matchedSlot && repairSlots[i]) {
-          const candidateSlot = repairSlots[i];
-          if (remainingAfterHeal.has(`${candidateSlot.categoryId}:${candidateSlot.teamIndex}:${candidateSlot.difficulty}`)) {
-            matchedSlot = candidateSlot;
-          }
-        }
-        if (!matchedSlot) {
-          matchedSlot = repairSlots.find((s) =>
-            remainingAfterHeal.has(`${s.categoryId}:${s.teamIndex}:${s.difficulty}`),
-          );
-        }
+        const eligible = repairSlots.filter(slot =>
+          slot.categoryId === item.categoryId && slot.difficulty === item.difficulty &&
+          remainingAfterHeal.has(`${slot.categoryId}:${slot.teamIndex}:${slot.difficulty}`));
+        const matchedSlot = eligible.find(slot => slot.teamIndex === item.teamIndex) ?? eligible[0];
         if (!matchedSlot) continue;
 
         const catPlan =
@@ -1909,7 +1897,7 @@ export async function generateBoardFromPlan(params: {
     message: quotaStopped
       ? errorDetail || 'توقف التوليد مؤقتًا، وتم حفظ التقدم ويمكنك استئنافه من حيث توقف.'
       : remainingMissing.length === 0
-        ? `تم بناء مصفوفة كاملة من ${finalPrimaryCount} سؤالًا (${categoryPlans.length} فئات × ${teamCount} فرق × ${selectedDifficulties.length} مستويات) عبر ${categoryPlans.length} دفعات متسلسلة وتحقق ذاتي${
+        ? `تم بناء مصفوفة كاملة من ${finalPrimaryCount} سؤالًا (${categoryPlans.length} فئات × ${teamCount} فرق × ${selectedDifficulties.length} مستويات) عبر ${categoryPlans.length} دفعات وتحقق من المصدر${
             rejectedCount > 0 ? ` (مع استبدال ${rejectedCount} سؤال مكرر أو مستبعد تلقائيًا)` : ''
           }.`
         : `تم توليد ${addedCount} سؤالًا (${finalPrimaryCount}/${targetTotalQuestions})؛ يمكنك استخدام «استكمال الخانات الناقصة» لإكمال المتبقي (${remainingMissing.length}).`,
@@ -2318,6 +2306,10 @@ export async function runDeckRegenerationAction(params: {
                 : planCat?.subtopic600 || slot.cat.topicCoverage?.[0],
         };
       }),
+      localPages: resolvedText.pages.filter(page => missingSlots.some(slot => {
+        const range = planCats.find(cat => cat.id === slot.cat.id)?.pageRange;
+        return !range || (page.num >= range.startPage && page.num <= range.endPage);
+      })),
       sourceText: sourceContext,
       pages: resolvedText.pages,
       sourceUnits: resolvedText.sourceUnits,
@@ -2349,65 +2341,62 @@ export async function runDeckRegenerationAction(params: {
 
     for (let i = 0; i < missingSlots.length; i++) {
       const slot = missingSlots[i];
-      const match =
-        healedBatch.find(
-          (r) =>
-            r.categoryId === slot.cat.id &&
-            (slot.teamIdx === undefined || r.teamIndex === slot.teamIdx) &&
-            (r.difficulty === slot.difficulty || params.action === 'generate_backups'),
-        ) ?? healedBatch[i];
-      if (!match) continue;
+      const matches = healedBatch.filter(r => r.categoryId === slot.cat.id &&
+        r.difficulty === slot.difficulty);
+      matches.sort((a,b) => Number(b.teamIndex === slot.teamIdx) - Number(a.teamIndex === slot.teamIdx));
+      for (const match of matches) {
+        const subtopic =
+          match.subtopic?.trim() ||
+          slot.cat.topicCoverage?.[0] ||
+          deck.pdfAnalysis?.subTopics?.[0] ||
+          deck.pdfAnalysis?.mainTopics?.[0];
 
-      const subtopic =
-        match.subtopic?.trim() ||
-        slot.cat.topicCoverage?.[0] ||
-        deck.pdfAnalysis?.subTopics?.[0] ||
-        deck.pdfAnalysis?.mainTopics?.[0];
+        const quality = evaluateQuestionQuality({
+          candidate: {
+            ...match,
+            status: 'needs_review',
+            categoryId: slot.cat.id,
+            categoryName: slot.cat.name,
+            teamIndex: slot.teamIdx,
+            subtopic,
+            sourceRef: subtopic,
+            difficulty: slot.difficulty,
+            points: pointsForDifficulty(slot.difficulty),
+            isBackup: params.action === 'generate_backups',
+            isSensitiveReligious: Boolean(
+              deck.pdfAnalysis?.isReligiousContent || match.isSensitiveReligious,
+            ),
+          },
+          totalPages: resolvedText.totalPages,
+          existingPromptsNorm: seenNorm,
+          existingPromptsRaw: seenRaw,
+          sourceUnits: resolvedText.sourceUnits,
+          visuals: resolvedVisuals,
+          defaultSourceFileName: deck.pdfAnalysis?.fileName,
+        });
 
-      const quality = evaluateQuestionQuality({
-        candidate: {
-          ...match,
-          status: 'needs_review',
-          categoryId: slot.cat.id,
-          categoryName: slot.cat.name,
-          teamIndex: slot.teamIdx,
-          subtopic,
-          sourceRef: subtopic,
-          difficulty: slot.difficulty,
-          points: pointsForDifficulty(slot.difficulty),
-          isBackup: params.action === 'generate_backups',
-          isSensitiveReligious: Boolean(
-            deck.pdfAnalysis?.isReligiousContent || match.isSensitiveReligious,
-          ),
-        },
-        totalPages: resolvedText.totalPages,
-        existingPromptsNorm: seenNorm,
-        existingPromptsRaw: seenRaw,
-        sourceUnits: resolvedText.sourceUnits,
-        visuals: resolvedVisuals,
-        defaultSourceFileName: deck.pdfAnalysis?.fileName,
-      });
-
-      if (quality.passed && quality.normalizedQuestion) {
-        seenNorm.add(normalizeArabicText(quality.normalizedQuestion.prompt));
-        seenRaw.push(quality.normalizedQuestion.prompt);
-        if (slot.rejectedId) {
-          const rejected = deck.questions.find((q) => q.id === slot.rejectedId);
-          if (rejected) {
-            deck.rejectedLog = [
-              ...(deck.rejectedLog ?? []),
-              {
-                id: rejected.id,
-                prompt: rejected.prompt,
-                categoryName: slot.cat.name,
-                reason: 'رفض المشرف',
-              },
-            ];
-            deck.questions = deck.questions.filter((q) => q.id !== slot.rejectedId);
+        if (quality.passed && quality.normalizedQuestion) {
+          seenNorm.add(normalizeArabicText(quality.normalizedQuestion.prompt));
+          seenRaw.push(quality.normalizedQuestion.prompt);
+          if (slot.rejectedId) {
+            const rejected = deck.questions.find((q) => q.id === slot.rejectedId);
+            if (rejected) {
+              deck.rejectedLog = [
+                ...(deck.rejectedLog ?? []),
+                {
+                  id: rejected.id,
+                  prompt: rejected.prompt,
+                  categoryName: slot.cat.name,
+                  reason: 'رفض المشرف',
+                },
+              ];
+              deck.questions = deck.questions.filter((q) => q.id !== slot.rejectedId);
+            }
           }
+          deck.questions.push(quality.normalizedQuestion);
+          added += 1;
+          break;
         }
-        deck.questions.push(quality.normalizedQuestion);
-        added += 1;
       }
     }
 
@@ -2428,6 +2417,8 @@ export async function runDeckRegenerationAction(params: {
     quotaStopped,
     message: quotaStopped
       ? quotaMessage + ' تم الحفاظ على جميع الأسئلة المعتمدة.'
-      : `تمت إضافة ${added} سؤالًا جديدًا مع التحقق من عدم التكرار والحفاظ الكامل على الأسئلة المعتمدة.`,
+      : added < missingSlots.length
+        ? `قُبل ${added} من ${missingSlots.length}. لم تجتز بقية البدائل التحقق من المصدر أو عدم التكرار. حُفظت الأسئلة المقبولة.`
+        : `تمت إضافة ${added} سؤالًا جديدًا مع التحقق من عدم التكرار والحفاظ الكامل على الأسئلة المعتمدة.`,
   };
 }

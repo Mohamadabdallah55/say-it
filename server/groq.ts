@@ -17,19 +17,37 @@ function collect(value:unknown, parts:Part[]) {
   parts.push({type:'image_url',image_url:{url:'data:'+mimeType+';base64,'+data}});
 }
 
-// Serialize lesson requests to bound memory and avoid rate-limit bursts.
-let tail:Promise<unknown>=Promise.resolve();
-let queued=0;
-let lastRequestStartedAt=0;
+// Two in-flight calls, but only one admission gate for spacing and quota resets.
+let active = 0;
+const waiting: Array<() => void> = [];
+let admission = Promise.resolve();
+let nextStart = 0;
 async function limited<T>(task:()=>Promise<T>):Promise<T> {
-  if (queued>=12) throw new Error('Groq: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
-  queued++;
-  const result=tail.then(task,task);
-  tail=result.catch(()=>undefined);
-  try { return await result; } finally { queued--; }
+  if (active < 2) active++;
+  else {
+    if (waiting.length >= 10) throw new Error('Groq: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
+    await new Promise<void>(resolve => waiting.push(resolve));
+  }
+  try { return await task(); }
+  finally {
+    const resume = waiting.shift();
+    if (resume) resume();
+    else active--;
+  }
 }
 
-export function groqLesson({contents,config}:{contents:GenerateContentParameters['contents'];config:GenerateContentConfig}) {
+function admit(canWait: boolean) {
+  const turn = admission.then(async () => {
+    const gap = nextStart - Date.now();
+    if (gap > 0) await new Promise(resolve => setTimeout(resolve, gap));
+    await waitForGroq(canWait);
+    nextStart = Date.now() + 1000;
+  });
+  admission = turn.catch(() => {});
+  return turn;
+}
+
+export function groqLesson({contents,config,fastFallback}:{fastFallback?:boolean;contents:GenerateContentParameters['contents'];config:GenerateContentConfig}) {
   const parts:Part[]=[];
   collect(contents,parts);
   if (parts.filter(p=>p.type==='image_url').length>3) throw new Error('Groq: الحد ثلاث صور لكل طلب.');
@@ -67,11 +85,8 @@ export function groqLesson({contents,config}:{contents:GenerateContentParameters
       temperature:0.1,max_completion_tokens:Math.min(config.maxOutputTokens??8192,16384),
       reasoning_effort:'none',...(json?{response_format:{type:'json_object'}}:{})});
     if (Buffer.byteLength(body)>19_000_000) throw new Error('Groq: حجم الصورة أكبر من الحد المسموح.');
-    await waitForGroq(true);
     for(let attempt=0;attempt<3;attempt++) {
-      const gap = lastRequestStartedAt + 1000 - Date.now();
-      if (gap > 0) await new Promise(resolve => setTimeout(resolve, gap));
-      lastRequestStartedAt = Date.now();
+      await admit(!fastFallback);
       let res:Response;
       try { res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
         method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
@@ -88,12 +103,12 @@ export function groqLesson({contents,config}:{contents:GenerateContentParameters
           }
           if (!limit.seconds) throw new Error('Groq: بلغت الحد اليومي (429). راجع حدود الحساب قبل استئناف التوليد.');
           pauseGroq(limit.seconds, limit.reason);
-          await waitForGroq(attempt < 2);
+          if (fastFallback || attempt === 2) await waitForGroq(false);
           continue;
         }
         await res.body?.cancel();
         const retryAfter = Number(res.headers.get('retry-after'));
-        if(attempt<2 && [502,503,504].includes(status)) {
+        if(!fastFallback && attempt<2 && [502,503,504].includes(status)) {
           const seconds=retryAfter||2**(attempt+1);
           await new Promise(r=>setTimeout(r,Math.min(30000,Math.max(1000,seconds*1000))));
           continue;
