@@ -22,7 +22,7 @@ function collect(value:unknown, parts:Part[]) {
 let busy = 0;
 const queue:Array<()=>void> = [];
 async function limited<T>(task:()=>Promise<T>) {
-  if (busy >= 1) {
+  if (busy >= 2) {
     if (queue.length>=24) throw new Error('NVIDIA: طلبات كثيرة حاليًا (429). حاول بعد قليل.');
     await new Promise<void>(resolve=>queue.push(resolve));
   } else busy++;

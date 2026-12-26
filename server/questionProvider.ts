@@ -29,7 +29,7 @@ export async function requestLessonJson(params: Parameters<typeof groqLesson>[0]
   if (!board) return groqLesson(params);
   if (!board.switched) {
     try {
-      return await groqLesson(params);
+      return await groqLesson({...params, fastFallback:true});
     } catch (error) {
       if (!(error instanceof Error) || !/^Groq:.*(?:\(429\)|HTTP (?:413|502|503|504)|تعذر الاتصال)/.test(error.message)) throw error;
       board.reason = error.message;
