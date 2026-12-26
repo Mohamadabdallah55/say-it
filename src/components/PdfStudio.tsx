@@ -158,6 +158,7 @@ export function PdfStudio({
   const [analysis, setAnalysis] = useState<PdfAnalysisReport | null>(
     initialDeck?.pdfAnalysis ?? null,
   );
+  const [cropPdfFigures, setCropPdfFigures] = useState(false);
   const [allowNvidia, setAllowNvidia] = useState(true);
   const [reviewEdited, setReviewEdited] = useState(false);
   const [rawText, setRawText] = useState<string>('');
@@ -310,7 +311,7 @@ export function PdfStudio({
       if (!res.ok || !data.report) throw new Error(data.error || 'تعذر تحليل الملفات المرفوعة.');
 
       let visuals = Array.isArray(data.extractedVisuals) ? data.extractedVisuals : [];
-      if (pdfFiles.length > 0 && !visuals.some((v) => !v.isStandaloneImage)) {
+      if (cropPdfFigures && pdfFiles.length > 0 && !visuals.some((v) => !v.isStandaloneImage)) {
         try {
           const { extractAndCropBatchVisuals } = await import('../utils/pdfImageExtractor');
           const visualResult = await extractAndCropBatchVisuals(filesInput, {
@@ -596,6 +597,7 @@ export function PdfStudio({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deckId: deck.id,
+          allowNvidia: allowNvidia && localStatus?.questionFallback === 'nvidia',
           action,
           ...extra,
         }),
@@ -872,6 +874,13 @@ export function PdfStudio({
                 <input type="checkbox" checked={allowNvidia} disabled={Boolean(busyMessage)}
                   onChange={e=>setAllowNvidia(e.target.checked)} />
                 السماح بإرسال محتوى الدرس إلى NVIDIA للقراءة والتحليل والتوليد عند تعذّر Groq
+              </label>
+            )}
+            {selectedFiles.some(isPdfBatchFile) && (
+              <label className="flex items-center gap-2 text-sm font-bold">
+                <input type="checkbox" checked={cropPdfFigures} disabled={Boolean(busyMessage)}
+                  onChange={e => setCropPdfFigures(e.target.checked)} />
+                البحث الإضافي عن رسوم داخل PDF وقصّها للأسئلة (يستغرق وقتًا أطول). تُقرأ الصفحات المصوّرة تلقائيًا.
               </label>
             )}
             {/* Resumable Interrupted Jobs Banner */}
