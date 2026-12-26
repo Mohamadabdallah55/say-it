@@ -717,14 +717,14 @@ async function startServer() {
       if (!deckId || !action) {
         return res.status(400).json({ error: 'معرّف البنك ونوع الإجراء مطلوبان.' });
       }
-      const result = await runDeckRegenerationAction({
+      const result = await withQuestionFallback(req.body.allowNvidia === true, () => {}, () => runDeckRegenerationAction({
         deckId,
         action,
         questionId,
         targetDifficulty,
         targetType,
         updatedCategories,
-      });
+      }));
       res.json(result);
     } catch (err) {
       handlePdfAiError(res, err, 'تعذر تنفيذ عملية إعادة التوليد.');
