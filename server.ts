@@ -1,3 +1,5 @@
+import { localBoardModel } from './server/localBoard';
+import { withQuestionFallback, withLessonFallback } from './server/questionProvider';
 import { wordRouter } from './server/wordRooms';
 import { drawingRouter } from './server/drawingRooms';
 import { legacyArtworkWebp } from './server/legacyArtworkWebp';
@@ -47,6 +49,8 @@ import {
   type ClientRenderedPageRef,
 } from './server/pdfExtractorService';
 import { probePyMuPdf } from './server/pymupdfBridge';
+import { decodeUploadName } from './server/uploadName';
+import { lessonWait } from './server/groqLimits';
 import { lessonProvider, pdfGeminiConfigured } from './server/geminiClient';
 import { requirePaidPdfStaff } from './server/paidPdfStaff';
 import { nvidiaConfigured } from './server/nvidia';
@@ -84,9 +88,10 @@ const PORT =
     : process.env.NODE_ENV === 'production'
       ? Number(process.env.PORT || 3000)
       : 3000;
+const MAX_LESSON_FILES = 16;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 5, fieldSize: 16 * 1024 * 1024, fields: 4 },
+  limits: { fileSize: 25 * 1024 * 1024, files: MAX_LESSON_FILES, fieldSize: 16 * 1024 * 1024, fields: 4 },
 });
 
 let activePdfExtractions = 0;
@@ -170,6 +175,7 @@ async function startServer() {
     res.json({
       engine: configured ? lessonProvider().provider : 'unavailable',
       configured,
+      questionFallback: localBoardModel() ? 'ollama' : nvidiaConfigured() ? 'nvidia' : null,
       selectedTextModel: configured ? lessonProvider().model : null,
       selectedVisionModel: configured ? lessonProvider().model : null,
       pymupdfAvailable: Boolean(extraction?.available),
@@ -376,15 +382,19 @@ async function startServer() {
     if (activePdfExtractions >= MAX_CONCURRENT_PDF_EXTRACTIONS) {
       return res.status(429).json({ error: 'هناك عملية تحليل ملفات أخرى قيد التنفيذ. انتظر اكتمالها ثم أعد المحاولة.' });
     }
+    if (Number(req.headers['content-length']) > MAX_PDF_BATCH_BYTES + 17 * 1024 * 1024) {
+      return res.status(413).json({error:'إجمالي ملفات الدرس لا يتجاوز 40 ميجابايت.'});
+    }
     // Reserve the single heavy PDF slot before Multer buffers the upload.
     activePdfExtractions += 1;
     upload.fields([
-      { name: 'files', maxCount: 5 },
+      { name: 'files', maxCount: MAX_LESSON_FILES },
       { name: 'file', maxCount: 1 },
     ])(req, res, async (uploadErr) => {
       if (uploadErr) {
         activePdfExtractions = Math.max(0, activePdfExtractions - 1);
-        const msg =
+        const msg = ['LIMIT_FILE_COUNT','LIMIT_UNEXPECTED_FILE'].includes(uploadErr.code)
+          ? 'الحد الأقصى 16 ملفًا في الدفعة.' :
           uploadErr instanceof multer.MulterError && uploadErr.code === 'LIMIT_FILE_SIZE'
             ? 'حجم أحد الملفات يتجاوز الحد الأقصى المسموح به (25 ميجابايت للملف).'
             : 'تعذر رفع الملفات. تأكد من سلامة الملفات وحاول مجددًا.';
@@ -417,11 +427,11 @@ async function startServer() {
           }
         }
 
-        const { cachedText, report } = await extractAndAnalyzeBatch({
-          files: filesList.map(f=>({buffer:f.buffer,fileName:f.originalname || 'lesson.pdf',mimeType:f.mimetype})),
+        const { cachedText, report } = await withLessonFallback(req.body.allowNvidia === 'true', () => extractAndAnalyzeBatch({
+          files: filesList.map(f=>({buffer:f.buffer,fileName:decodeUploadName(f.originalname || 'lesson.pdf'),mimeType:f.mimetype})),
           ageGroup,
           clientRenderedPages,
-        });
+        }));
 
         const cachedPlan = getCachedPdfPlan(report.fileHash);
         const validCachedPlan =
@@ -544,7 +554,7 @@ async function startServer() {
       if (!analysis) {
         return res.status(400).json({ error: 'نتائج تحليل الملف مطلوبة قبل بناء خطة اللوحة.' });
       }
-      const plan = await planBoardFromPdf({
+      const plan = await withLessonFallback(req.body.allowNvidia === true, () => planBoardFromPdf({
         fileHash: fileHash || analysis.fileHash,
         analysis,
         teamCount: Number(teamCount ?? 3),
@@ -553,7 +563,7 @@ async function startServer() {
         ageGroup: ageGroup || 'mixed',
         rawText: rawText ?? extractedText ?? text,
         pages,
-      });
+      }));
       res.json({ plan });
     } catch (err) {
       handlePdfAiError(res, err, 'تعذر إعداد خطة حزم الفرق.');
@@ -594,6 +604,9 @@ async function startServer() {
     };
 
     const savedJob = resumeJobId ? getGenerationJob(resumeJobId) : null;
+    if (resumeJobId && (!savedJob || [fileHash, analysis?.fileHash, plan?.fileHash].some(hash => hash && hash !== savedJob.fileHash))) {
+      return res.status(409).json({error:'تعذّر العثور على التوليد السابق لهذا الملف في مكتبتك. افتح الملف من الجلسة الأصلية أو ابدأ توليدًا جديدًا.'});
+    }
     const effectiveAnalysis = analysis ?? savedJob?.analysis;
     const effectivePlan = plan ?? savedJob?.plan;
     const effectiveFileHash = fileHash || effectiveAnalysis?.fileHash || savedJob?.fileHash || '';
@@ -625,24 +638,28 @@ async function startServer() {
       };
 
       let latestJobId = resumeJobId;
+      const notify = (message: string) => writeEvent('waiting', { message });
       try {
-        const result = await generateBoardFromPlan({
-          fileHash: effectiveFileHash,
-          analysis: effectiveAnalysis,
-          plan: effectivePlan,
-          ageGroup: ageGroup || savedJob?.ageGroup || 'mixed',
-          selectedDifficulties: selectedDifficulties ?? savedJob?.selectedDifficulties,
-          resumeJobId,
-          includeBackups: includeBackups !== false,
-          existingDeckId,
-          rawText: rawText ?? extractedText ?? text,
-          pages,
-          extractedVisuals,
-          onProgress: (ev) => {
-            if (ev.jobId) latestJobId = ev.jobId;
-            writeEvent('progress', ev);
-          },
-        });
+        const result = await withQuestionFallback(req.body.allowNvidia === true, notify, () => lessonWait.run(
+          seconds => writeEvent('waiting', { message: `Groq سيستأنف التوليد تلقائيًا خلال ${seconds} ثانية. اترك الصفحة مفتوحة.` }),
+          () => generateBoardFromPlan({
+            fileHash: effectiveFileHash,
+            analysis: effectiveAnalysis,
+            plan: effectivePlan,
+            ageGroup: ageGroup || savedJob?.ageGroup || 'mixed',
+            selectedDifficulties: selectedDifficulties ?? savedJob?.selectedDifficulties,
+            resumeJobId,
+            includeBackups: includeBackups !== false,
+            existingDeckId,
+            rawText: rawText ?? extractedText ?? text,
+            pages,
+            extractedVisuals,
+            onProgress: (ev) => {
+              if (ev.jobId) latestJobId = ev.jobId;
+              writeEvent('progress', ev);
+            },
+          }),
+        ));
         writeEvent('done', result);
         if (streamOpen()) res.end();
       } catch (err) {
@@ -661,7 +678,7 @@ async function startServer() {
     }
 
     try {
-      const result = await generateBoardFromPlan({
+      const result = await withQuestionFallback(req.body.allowNvidia === true, () => {}, () => generateBoardFromPlan({
         fileHash: effectiveFileHash,
         analysis: effectiveAnalysis,
         plan: effectivePlan,
@@ -673,7 +690,7 @@ async function startServer() {
         rawText: rawText ?? extractedText ?? text,
         pages,
         extractedVisuals,
-      });
+      }));
       res.json(result);
     } catch (err) {
       handlePdfAiError(res, err, 'تعذر توليد أسئلة اللوحة من الملف.');
@@ -928,8 +945,9 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Yemken Hay Server listening on http://0.0.0.0:${PORT}`);
+  const bindAddress = process.env.YEMKEN_LOCAL_ONLY === 'true' ? '127.0.0.1' : '0.0.0.0';
+  server.listen(PORT, bindAddress, () => {
+    console.log(`Yemken Hay Server listening on http://${bindAddress}:${PORT}`);
   });
 }
 

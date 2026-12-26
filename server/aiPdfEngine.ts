@@ -1,3 +1,4 @@
+import { plausibleAnswer } from './localBoard';
 import { ThinkingLevel, Type } from '@google/genai';
 import {
   difficultyForPoints,
@@ -24,7 +25,7 @@ import type {
   RejectedQuestionLog,
 } from '../src/game/types';
 import { generateStructuredJsonWithFallback } from './geminiClient';
-import { groqLesson } from './groq';
+import { requestLessonJson } from './questionProvider';
 import {
   areQuestionsNearDuplicate,
   buildCategoryFocusedExcerpt,
@@ -830,25 +831,12 @@ export function normalizeGeminiQuestionList(
     const containsQuote = (text: string) => cleanSource(text).includes(quote);
     const requestedFile = typeof q.sourceFileName === 'string' ? q.sourceFileName.trim() : '';
     const eligiblePages = pages.filter(p =>
-      !requestedFile || sourceUnits.find(u => u.num === p.num)?.sourceFileName === requestedFile
+      !requestedFile || sourceUnits.find(u => u.num === p.num)?.sourceFileName?.normalize('NFKC') === requestedFile.normalize('NFKC')
     );
     const exactMatches = eligiblePages.filter(p => containsQuote(p.text));
-    let candidates = exactMatches;
-    // OCR and Arabic punctuation/spacing can differ slightly between extraction
-    // and model quotations. Permit a high-overlap quote match on the stated page.
-    if (candidates.length === 0) {
-      const quoteTokens = [...new Set(quote.split(/\s+/).filter(token => token.length >= 3))];
-      if (quoteTokens.length >= 4) {
-        const ranked = eligiblePages.map(page => {
-          const pageText = cleanSource(page.text);
-          const pageTokens = new Set(pageText.split(/\s+/));
-          const overlap = quoteTokens.filter(token => pageTokens.has(token)).length / quoteTokens.length;
-          return { page, overlap };
-        }).filter(item => item.overlap >= 0.8)
-          .sort((a, b) => b.overlap - a.overlap);
-        candidates = ranked.map(item => item.page);
-      }
-    }
+    // A word-overlap score can silently accept changed names or negations.
+    // Only verify text found on the page, allowing punctuation/diacritic differences.
+    const candidates = exactMatches;
     const matchedPage = candidates.find(p => p.num === normalized.pageNumber)?.num ??
       (candidates.length === 1 ? candidates[0].num : undefined);
     if (!matchedPage) return [];
@@ -877,15 +865,15 @@ async function verifyQuestionsWithSource(questions:RawGeminiQuestion[]) {
   const accepted:RawGeminiQuestion[]=[];
   for(let start=0;start<questions.length;start+=8) {
     const batch=questions.slice(start,start+8);
-    const raw=await groqLesson({
+    const raw=await requestLessonJson({
       contents:JSON.stringify(batch.map((q,index)=>({index,question:q.prompt,answer:q.answer,
         evidence:q.sourceSnippet,page:q.pageNumber,file:q.sourceFileName}))),
-      config:{responseMimeType:'application/json',maxOutputTokens:1200,
+      config:{responseMimeType:'application/json',maxOutputTokens:128,
         systemInstruction:'تحقق من كل سؤال وإجابته بالاقتباس المرفق فقط. ارفض السؤال إذا لم يثبت الاقتباس الإجابة بوضوح أو كان ملتبسًا. أعد JSON بالشكل {"accepted":[0,2]} بأرقام العناصر المقبولة فقط.'},
     });
     let result:{accepted?:unknown};
-    try { result=JSON.parse(raw); } catch { throw new Error('Groq: تعذر قراءة نتيجة التحقق من الأسئلة.'); }
-    if (!Array.isArray(result.accepted)) throw new Error('Groq: نتيجة التحقق غير مكتملة.');
+    try { result=JSON.parse(raw); } catch { throw new Error('تعذر قراءة نتيجة التحقق من الأسئلة.'); }
+    if (!Array.isArray(result.accepted)) throw new Error('نتيجة التحقق غير مكتملة.');
     const indices=new Set(result.accepted.filter((n):n is number=>Number.isInteger(n) && n>=0 && n<batch.length));
     batch.forEach((q,i)=>{if(indices.has(i)) accepted.push(q);});
   }
@@ -899,7 +887,7 @@ function buildStrictAccuracyRules(params: {
   avoidPrompts: string[];
   selectedDifficulties?: Difficulty[];
 }): string {
-  const avoidSlice = params.avoidPrompts.slice(-60).join(' | ');
+  const avoidSlice = params.avoidPrompts.slice(-20).join(' | ').slice(-1400);
   const activeDiffs = normalizeSelectedDifficulties(params.selectedDifficulties);
   const diffLines = [
     activeDiffs.includes('easy')
@@ -927,14 +915,14 @@ ${diffLines}
 4. منع الأسئلة التافهة والبديهية والتي تكشف إجابتها: يُمنع طرح سؤال يحتوي على إجابته، أو سؤال عن اسم الملف/عدد الصفحات/إجابة نعم أو لا مجردة.
 5. نوّع أنواع الأسئلة ولا تحصرها في الاختيار من متعدد! الأنواع المتاحة: ${params.allowedTypesText}.
 6. حقل subtopic إلزامي لكل سؤال: اسم الموضوع الفرعي الدقيق من الدرس.
-7. حقول إلزامية لكل سؤال: answer (إجابة نموذجية كاملة وواضحة)، explanation (تفسير تعليمي موجز يوضح السبب والدليل)، sourceSnippet (مقتبس حرفي من النص يثبت المعلومة)، pageNumber (رقم الصفحة الحقيقي 1..${params.totalPages}) و sourceFileName إن تعددت الملفات.
+7. حقول إلزامية لكل سؤال: answer (إجابة نموذجية كاملة وواضحة)، explanation (تفسير تعليمي موجز يوضح السبب والدليل)، sourceSnippet (مقتبس حرفي من النص يثبت المعلومة)، pageNumber (رقم الصفحة الحقيقي 1..${params.totalPages}) وفق رقم الصفحة التسلسلي في النص. لا تُرجع اسم الملف، سيربطه الخادم من الدليل.
 8. إذا كان questionType = "multiple_choice" أضف 4 خيارات مميزة في options وحدد correctOptionIndex واجعل answer مطابقًا تمامًا للخيار الصحيح.
 9. إذا كان questionType = "order_steps" أضف العناصر غير مرتبة في orderItems وأعد نفس العناصر بالترتيب الصحيح في correctOrder واجعل answer يربطها بـ « ← ».
 10. إذا تضمن السؤال آية قرآنية أو حديثًا أو حكمًا شرعيًا أو سيرة نبوية اجعل isSensitiveReligious = true.
 11. ممنوع تكرار أو إعادة صياغة فكرة أي من الأسئلة السابقة التالية: ${avoidSlice || 'لا يوجد'}${hypoNote}`;
 }
 
-async function generateCategoryMatrixBatch(params: {
+export async function generateCategoryMatrixBatch(params: {
   categoryPlan: BoardPlanCategory;
   categoryNumber: number;
   totalCategories: number;
@@ -943,13 +931,24 @@ async function generateCategoryMatrixBatch(params: {
   sourceText: string;
   pages: Array<{ num: number; text: string }>;
   sourceUnits: SourceUnitRef[];
-  analysis: PdfAnalysisReport;
+  analysis: Pick<PdfAnalysisReport, 'hypotheticalSections'>;
   ageGroup: AgeGroup;
   totalPages: number;
   avoidPrompts: string[];
   visuals?: ExtractedPdfVisual[];
   fallbackDepth?: number;
 }): Promise<RawGeminiQuestion[]> {
+  const tiers = normalizeSelectedDifficulties(params.selectedDifficulties);
+  if (tiers.length > 1 && params.teamCount * tiers.length > 6) {
+    const results: RawGeminiQuestion[] = [];
+    for (const tier of tiers) {
+      results.push(...await generateCategoryMatrixBatch({
+        ...params, selectedDifficulties: [tier],
+        avoidPrompts: [...params.avoidPrompts, ...results.map(q => q.prompt)],
+      }));
+    }
+    return results;
+  }
   const allowedTypesText = Object.entries(QUESTION_TYPE_LABELS)
     .filter(([k]) => k !== 'pantomime_optional')
     .map(([k, label]) => `${k} (${label})`)
@@ -975,20 +974,22 @@ async function generateCategoryMatrixBatch(params: {
     ...subtopicsPool,
   ].filter(Boolean);
 
+  const focus = params.pages.filter(p => p.num >= (params.categoryPlan.pageRange?.startPage ?? 1)
+    && p.num <= (params.categoryPlan.pageRange?.endPage ?? params.totalPages));
   const excerpt = buildPageRangeExcerpt(
-    params.pages,
-    params.sourceText,
+    focus.length ? focus : params.pages,
+    focus.length ? focus.map(p => `[صفحة ${p.num}] ${p.text}`).join('\n') : params.sourceText,
     params.categoryPlan.pageRange,
     keywords,
-    24000,
+    5400,
   );
 
   const startP = params.categoryPlan.pageRange?.startPage ?? 1;
   const endP = params.categoryPlan.pageRange?.endPage ?? params.totalPages;
   const rangeSpan = Math.max(1, endP - startP + 1);
-  const tiersOrder = normalizeSelectedDifficulties(params.selectedDifficulties);
-  // Avoid switching to the vision model for unrelated images.
-  const categoryVisuals = (params.visuals ?? [])
+  const tiersOrder = tiers;
+  // OCR scans already have text. Do not send a full page again or reveal its answer.
+  const categoryVisuals = (params.visuals ?? []).filter(v => v.visualType !== 'page_scan')
     .filter((v) => v.pageNumber >= startP && v.pageNumber <= endP)
     .slice(0, 1);
 
@@ -1050,10 +1051,16 @@ ${excerpt}`;
   }>({
     contents: buildMultimodalContents(prompt, categoryVisuals),
     constrainLocalSchema: true,
+    localBatch: {
+      key:'questions', pages:focus.length ? focus : params.pages, avoid:params.avoidPrompts, ageGroup:params.ageGroup,
+      slots:Array.from({length:params.teamCount},(_,teamIndex)=>tiersOrder.map(difficulty=>({
+        teamIndex,difficulty,categoryId:params.categoryPlan.id,categoryName:params.categoryPlan.name,
+      }))).flat(),
+    },
     contextLabel: `توليد أسئلة الفئة ${params.categoryNumber} من ${params.totalCategories} (${params.categoryPlan.name})`,
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      maxOutputTokens: Math.min(4096, Math.max(2048, params.teamCount * tiersOrder.length * 600)),
+      maxOutputTokens: 250 + params.teamCount * tiersOrder.length * 420,
       systemInstruction:
         'أنت خبير تربوي ومصمم أسئلة مسابقات عربية. ولّد جميع أسئلة هذه الفئة فقط بدقة عالية وتكافؤ تام بين الفرق المتنافسة وتوزيع ذكي على كافة زوايا وصفحات الفئة وتدرج معرفي واضح وادمج الأسئلة البصرية على الصور والمخططات المرفقة متى توفرت دون أي تكرار أو هلوسة.',
       responseMimeType: 'application/json',
@@ -1118,7 +1125,7 @@ ${excerpt}`;
     }
     return verifiedQuestions;
   } catch (error) {
-    if (isQuotaError(error) || (params.fallbackDepth ?? 0) >= 2) throw error;
+    if (isQuotaError(error) || /HTTP (401|403)/.test(String(error)) || (params.fallbackDepth ?? 0) >= 2) throw error;
 
     const fallbackDepth = (params.fallbackDepth ?? 0) + 1;
     const recovered: RawGeminiQuestion[] = [];
@@ -1134,6 +1141,7 @@ ${excerpt}`;
         const teamQuestions = await generateCategoryMatrixBatch({
           ...params,
           teamCount: 1,
+          avoidPrompts: [...params.avoidPrompts, ...recovered.map(q => q.prompt)],
           fallbackDepth,
         });
         recovered.push(...teamQuestions.map((question) => ({
@@ -1147,6 +1155,7 @@ ${excerpt}`;
           ...params,
           teamCount: 1,
           selectedDifficulties: [difficulty],
+          avoidPrompts: [...params.avoidPrompts, ...recovered.map(q => q.prompt)],
           fallbackDepth,
         });
         recovered.push(...difficultyQuestions.map((question) => ({
@@ -1229,6 +1238,7 @@ function isDuplicateQuestionPrompt(
 
 async function generateMissingMatrixSlotsBatch(params: {
   missingSlots: MissingMatrixSlot[];
+  localPages?: Array<{num:number; text:string}>;
   sourceText: string;
   pages: Array<{ num: number; text: string }>;
   sourceUnits?: SourceUnitRef[];
@@ -1239,6 +1249,16 @@ async function generateMissingMatrixSlotsBatch(params: {
   visuals?: ExtractedPdfVisual[];
   selectedDifficulties?: Difficulty[];
 }): Promise<Array<RawGeminiQuestion & { categoryId?: string }>> {
+  if (params.missingSlots.length > 6) {
+    const results: Array<RawGeminiQuestion & { categoryId?: string }> = [];
+    for (let i = 0; i < params.missingSlots.length; i += 6) {
+      results.push(...await generateMissingMatrixSlotsBatch({
+        ...params, missingSlots: params.missingSlots.slice(i, i + 6),
+        avoidPrompts: [...params.avoidPrompts, ...results.map(q => q.prompt)],
+      }));
+    }
+    return results;
+  }
   const allowedTypesText = Object.entries(QUESTION_TYPE_LABELS)
     .filter(([k]) => k !== 'pantomime_optional')
     .map(([k, label]) => `${k} (${label})`)
@@ -1251,9 +1271,9 @@ async function generateMissingMatrixSlotsBatch(params: {
     params.pages,
     params.sourceText,
     keywords,
-    24000,
+    5400,
   );
-  const batchVisuals = (params.visuals ?? []).slice(0, 1);
+  const batchVisuals = (params.visuals ?? []).filter(v => v.visualType !== 'page_scan').slice(0, 1);
 
   const slotsDesc = params.missingSlots
     .map(
@@ -1286,10 +1306,11 @@ ${excerpt}`;
   }>({
     contents: buildMultimodalContents(prompt, batchVisuals),
     constrainLocalSchema: true,
+    localBatch: {key:'slots', pages:params.localPages ?? params.pages, slots:params.missingSlots, avoid:params.avoidPrompts, ageGroup:params.ageGroup},
     contextLabel: `التحقق الذاتي واستكمال ${params.missingSlots.length} خانة ناقصة`,
     config: {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      maxOutputTokens: Math.min(4096, Math.max(1200, params.missingSlots.length * 600)),
+      maxOutputTokens: 250 + params.missingSlots.length * 420,
       systemInstruction:
         'أنت خبير وضع اختبارات تعليمية عربية. استكمل جميع الخانات الناقصة في المصفوفة بأسئلة جديدة وفريدة ومطابقة تمامًا للمستوى المطلوب والنص والصور المرفقة.',
       responseMimeType: 'application/json',
@@ -1540,6 +1561,20 @@ export async function generateBoardFromPlan(params: {
       catPlan.topicCoverage[teamIdx % Math.max(1, catPlan.topicCoverage.length)] ||
       fallbackTopics[teamIdx % fallbackTopics.length];
 
+    if ((item.questionType === 'direct_qa' && !plausibleAnswer(item.prompt || '',item.answer || '')) || deck.questions.some(q =>
+      q.status !== 'rejected' && q.categoryId === catPlan.id &&
+      normalizeArabicText(q.answer) === normalizeArabicText(item.answer) &&
+      normalizeArabicText(q.sourceSnippet || '') === normalizeArabicText(item.sourceSnippet || ''))) {
+      rejectedCount++;
+      return false;
+    }
+    const evidenceUnits = resolvedText.sourceUnits.filter(unit =>
+      (!item.sourceFileName || unit.sourceFileName === item.sourceFileName) &&
+      (unit.sourcePageNumber ?? unit.num) === item.pageNumber);
+    if (!evidenceUnits.length) {
+      rejectedCount++;
+      return false;
+    }
     const quality = evaluateQuestionQuality({
       candidate: {
         ...item,
@@ -1558,7 +1593,7 @@ export async function generateBoardFromPlan(params: {
       totalPages: resolvedText.totalPages,
       existingPromptsNorm: seenPromptsNorm,
       existingPromptsRaw: seenPromptsRaw,
-      sourceUnits: resolvedText.sourceUnits,
+      sourceUnits: evidenceUnits,
       visuals: resolvedVisuals,
       defaultSourceFileName: effectiveAnalysis.fileName,
     });
@@ -1700,7 +1735,7 @@ export async function generateBoardFromPlan(params: {
     }
 
     // 2. Self-Healing Validation Phase (guarantees K × N × selectedDifficulties with ZERO missing slots)
-    const MAX_HEAL_PASSES = 2;
+    const MAX_HEAL_PASSES = process.env.LESSON_OLLAMA_MODEL ? 4 : 2;
     for (let healPass = 1; healPass <= MAX_HEAL_PASSES; healPass++) {
       const missingSlots = findMissingMatrixSlots(
         deck,
@@ -1721,16 +1756,26 @@ export async function generateBoardFromPlan(params: {
       });
 
       // Small repair requests avoid oversized JSON responses on local models.
-      for (let offset = 0; offset < missingSlots.length; offset += 6) {
+      for (let offset = 0; offset < missingSlots.length;) {
       const repairSlots = missingSlots.slice(offset, offset + 6);
+      if (process.env.LESSON_OLLAMA_MODEL) {
+        const boundary = repairSlots.findIndex(slot => slot.categoryId !== repairSlots[0].categoryId);
+        if (boundary > 0) repairSlots.length = boundary;
+      }
+      const firstSlot = offset + 1;
+      offset += repairSlots.length;
       params.onProgress?.({
         jobId, stage: 'healing', categoryIndex: categoryPlans.length, totalCategories: categoryPlans.length,
         generatedCount: deck.questions.filter((q) => q.status !== 'rejected' && !q.isBackup).length,
         targetCount: targetTotalQuestions,
-        message: `استكمال الخانات ${offset + 1}–${offset + repairSlots.length} من ${missingSlots.length} (محاولة ${healPass})...`,
+        message: `استكمال الخانات ${firstSlot}–${offset} من ${missingSlots.length} (محاولة ${healPass})...`,
       });
       const healedBatch = await generateMissingMatrixSlotsBatch({
         missingSlots: repairSlots,
+        localPages: pages.filter(p => repairSlots.some(slot => {
+          const range = categoryPlans.find(c => c.id === slot.categoryId)?.pageRange;
+          return !range || (p.num >= range.startPage && p.num <= range.endPage);
+        })),
         sourceText: resolvedText.fullText,
         pages,
         sourceUnits: resolvedText.sourceUnits,
