@@ -20,7 +20,7 @@ import {
   normalizePdfAnalysisReport,
   partitionPagesIntoRanges,
 } from './geminiHelpers';
-import { inspectPdfWithPyMuPdf, processPdfPageBatchesWithPyMuPdf } from './pymupdfBridge';
+import { readLessonImage, inspectPdfWithPyMuPdf, processPdfPageBatchesWithPyMuPdf } from './pymupdfBridge';
 import {
   getCachedPdfText,
   saveCachedPdfText,
@@ -216,12 +216,17 @@ function shouldUseLegacyFixtureGeminiPath(): boolean {
 
 async function analyzeImageWithVisionModel(params: {
   imageDataUrl: string; fileName: string; pageNumber: number; contextHint?: string; captionOnly?: boolean;
-}): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'groq' | 'nvidia' | 'ollama' }> {
+}): Promise<{ extractedText: string; visualCaption: string; visualType: string; hasEducationalContent: boolean; provider?: 'groq' | 'nvidia' | 'ollama' | 'tesseract' }> {
   if (!groqConfigured() && !offlineLessonModel()) throw new Error('Groq: مفتاح GROQ_API_KEY غير مهيأ على الخادم.');
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(params.imageDataUrl.trim());
   if (!match) throw new Error('Groq: الصيغ المدعومة للصور هي PNG وJPG وWEBP فقط.');
   const mimeType = 'image/' + match[1].toLowerCase();
   const imageBase64 = match[2];
+  if (!params.captionOnly) {
+    const text = await readLessonImage(imageBase64);
+    if (text) return {extractedText:text, visualCaption:'نص مستخرج محليًا من '+params.fileName,
+      visualType:'page_scan', hasEducationalContent:true, provider:'tesseract'};
+  }
   const prompt = params.captionOnly
     ? ['حلّل الشكل التعليمي بصريًا ولا تكتفِ بنسخ النص.', 'حدّد نوع الشكل: رسم تشريحي، مخطط، خريطة، رسم بياني، جدول مصوّر، أو صورة توضيحية.', 'استخرج التسميات والعلاقات والاتجاهات والعناصر الظاهرة بدقة. لا تخمّن القيم أو الأجزاء غير الواضحة.', 'أعد وصفًا عربيًا موجزًا ومفيدًا يساعد على فهم الدرس، واذكر النص المقروء المهم.'].join('\n')
     : ['مهمتك OCR فقط: انسخ كل النص التعليمي الظاهر في الصورة حرفيًا.', 'هذه الصورة صفحة ممسوحة من PDF أو صورة درس مستقلة. استخرج العناوين والفقرات والنقاط والأرقام والتواريخ والمعادلات والخيارات والجداول.', 'حافظ على العربية والإنجليزية كما تظهر، وعلى ترتيب القراءة من أعلى لأسفل ومن اليمين لليسار عند النص العربي.', 'لا تلخّص ولا تشرح ولا تجب عن الأسئلة الموجودة في المصدر ولا تولّد أسئلة جديدة في مرحلة OCR.', 'لا تخمّن النص المطموس. استخدم [غير واضح] في الموضع الذي لا يمكن قراءته.', 'أعد النص المستخرج فقط.'].join('\n');
@@ -231,7 +236,7 @@ async function analyzeImageWithVisionModel(params: {
     : prompt + '\nانسخ كل سطر مرة واحدة ولا تُضف اسم الملف أو رقم الصفحة من عندك.';
   const extractedText = await requestLessonJson({
     contents: [{ role: 'user', parts: [{ text: userText }, { inlineData: { mimeType, data: imageBase64 } }] }],
-    config: { systemInstruction: params.captionOnly ? 'أنت محلل رسوم تعليمية بصري. صف فقط ما يظهر في الصورة، وميّز بين المعلومة المؤكدة والتفصيل غير الواضح.' : 'أنت محرك OCR تعليمي دقيق لصور PNG وJPG وWEBP وصفحات PDF المصورة. انسخ ما تراه فقط ولا تخترع أي محتوى.', maxOutputTokens: params.captionOnly ? 1200 : 4096 },
+    config: { systemInstruction: params.captionOnly ? 'أنت محلل رسوم تعليمية بصري. صف فقط ما يظهر في الصورة، وميّز بين المعلومة المؤكدة والتفصيل غير الواضح.' : 'أنت محرك OCR تعليمي دقيق لصور PNG وJPG وWEBP وصفحات PDF المصورة. انسخ ما تراه فقط ولا تخترع أي محتوى.', maxOutputTokens: params.captionOnly ? 1200 : 2200 },
   });
   if (typeof extractedText !== 'string' || !extractedText.trim()) throw new Error('Groq: لم يُرجع تحليل الصورة أي نص.');
   return { extractedText: params.captionOnly ? '' : extractedText.trim(), visualCaption: params.captionOnly ? extractedText.trim() : 'نص مستخرج بواسطة ' + activeLessonEngine() + ' من ' + params.fileName + '، صفحة ' + params.pageNumber, visualType: params.captionOnly ? 'diagram' : 'page_scan', hasEducationalContent: true, provider: activeLessonEngine() };
@@ -461,7 +466,7 @@ export async function extractAndAnalyzeBatch(params: {
     .map((x) => `${x.file.fileName}:${x.hash}`)
     .join('|');
   const batchHash = groqConfigured() || offlineLessonModel()
-    ? crypto.createHash('sha256').update(JSON.stringify([offlineLessonModel() || groqModel(),'groq-vision-ocr-v3',batchHashInput])).digest('hex')
+    ? crypto.createHash('sha256').update(JSON.stringify([offlineLessonModel() || groqModel(),'native-ocr-v4',batchHashInput])).digest('hex')
     : perFileHashes.length === 1
       ? perFileHashes[0].hash
       : crypto.createHash('sha256').update(batchHashInput).digest('hex');
@@ -494,6 +499,7 @@ export async function extractAndAnalyzeBatch(params: {
   const providerFailures: string[] = imageReadFailures;
   let usedPyMuPdfAnywhere = false;
   let usedVisionAnywhere = false;
+  let nativeReads = 0;
   let usedGroqVisionAnywhere = false;
   let globalUnitNum = 1;
 
@@ -522,6 +528,7 @@ export async function extractAndAnalyzeBatch(params: {
       const visualType=read?.visualType || 'illustration';
       if (extractedText) {
         usedVisionAnywhere = true;
+        if (read?.provider === 'tesseract') nativeReads++;
         if (read?.provider === 'groq') usedGroqVisionAnywhere = true;
       }
       else extraWarnings.push(`تعذّرت قراءة الصورة «${file.fileName}» بواسطة Groq. ${imageReads[imageIndex-1].error || 'لم يُستخرج نص.'}`);
@@ -665,6 +672,7 @@ export async function extractAndAnalyzeBatch(params: {
         for (const result of batchResults) {
           if (result.text) {
             ocrByPage.set(result.pageNumber, result.text);
+            if (result.provider === 'tesseract') nativeReads++;
             if (result.provider === 'groq') usedGroqVisionAnywhere = true;
           }
           else missed.push(result.pageNumber);
@@ -826,7 +834,7 @@ ${representativeText}`;
       systemInstruction:
         'أنت محلل مناهج عربي دقيق. المصادر المسموحة: PDF نصي، صفحات PDF المصورة، وصور PNG/JPG/WEBP، منفردة أو مختلطة. استوعب المحتوى المرسل فقط وأخرج كائن JSON منظمًا صالحًا. اربط كل حقيقة بمصدرها ورقم صفحتها متى توفر، ولا تخترع معلومة ولا تفترض محتوى لم يُقرأ.',
       responseMimeType: 'application/json',
-      maxOutputTokens: 10000,
+      maxOutputTokens: 3200,
     },
   });
   let parsed: GeminiPdfExtractionPayload;
@@ -872,6 +880,7 @@ ${representativeText}`;
     groqConfigured() ? 'groq_text' :
     usedPyMuPdfAnywhere ? 'gemini_pymupdf' : usedVisionAnywhere ? 'gemini_vision' : 'pdf_parse';
 
+  if (nativeReads) extraWarnings.push(`قُرئت ${nativeReads} صفحة محليًا بواسطة Tesseract. راجع الأسماء والأرقام في النص المستخرج.`);
   const report: PdfAnalysisReport = {
     fileName:
       files.length === 1

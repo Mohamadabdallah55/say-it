@@ -3,7 +3,7 @@ import { localBoardModel, localBoardRequest } from './localBoard';
 import { groqConfigured, groqLesson } from './groq';
 import { nvidiaConfigured, nvidiaLesson } from './nvidia';
 
-type BoardProvider = { reason?: string; switched: boolean; local: boolean; notify: (message: string) => void };
+type BoardProvider = { nvidiaUnavailable?: boolean; reason?: string; switched: boolean; local: boolean; notify: (message: string) => void };
 const session = new AsyncLocalStorage<BoardProvider>();
 
 // Keep fallback state isolated to one HTTP request. Chat has its own provider.
@@ -26,7 +26,7 @@ export function withQuestionFallback<T>(allow: boolean, notify: BoardProvider['n
 
 export async function requestLessonJson(params: Parameters<typeof groqLesson>[0]): Promise<string> {
   const board = session.getStore();
-  if (!board) return groqLesson(params);
+  if (!board || board.nvidiaUnavailable) return groqLesson(params);
   if (!board.switched) {
     try {
       return await groqLesson({...params, fastFallback:true});
@@ -48,6 +48,15 @@ export async function requestLessonJson(params: Parameters<typeof groqLesson>[0]
     return await nvidiaLesson(params);
   } catch (error) {
     const detail = error instanceof Error && error.message.startsWith('NVIDIA:') ? error.message : 'تعذر إكمال طلب NVIDIA.';
+    if (/HTTP (429|502|503|504)|انتهت مهلة|تعذر الوصول/.test(detail) && groqConfigured()) {
+      board.nvidiaUnavailable = true;
+      board.switched = false;
+      board.notify('تعذّر استخدام NVIDIA. نتابع عبر Groq بعد انتهاء مهلة الطلبات.');
+      try { return await groqLesson(params); }
+      catch (retry) {
+        throw new Error(detail + ' ' + (retry instanceof Error ? retry.message : 'تعذّر الاتصال بـ Groq.'));
+      }
+    }
     throw new Error(board.reason + ' ' + detail);
   }
 }
