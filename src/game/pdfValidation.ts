@@ -230,6 +230,7 @@ export function validateQuizQuestion(
   options?: {
     totalPages?: number;
     existingPromptsNorm?: Set<string>;
+    preserveMatrixSlot?: boolean;
   },
 ): { valid: boolean; reason?: string; normalized?: QuizQuestion } {
   question = {
@@ -457,7 +458,7 @@ export function validateQuizQuestion(
     regeneratedCount: question.regeneratedCount ?? 0,
   };
 
-  return { valid: true, normalized: applyQuestionDifficultyEngine([normalized])[0] ?? normalized };
+  return { valid: true, normalized: applyQuestionDifficultyEngine([normalized], {autoApply: !options?.preserveMatrixSlot})[0] ?? normalized };
 }
 
 export function isDeckReadyForPlay(deck: QuizDeck): boolean {
@@ -1122,9 +1123,12 @@ export function validateAndImportDeckJson(
   const validQuestions: QuizQuestion[] = [];
   let skippedCount = 0;
 
+  const studioMatrix = candidateDeck.boardMode === 'category_team_matrix' &&
+    candidateDeck.questions.every(q => /^studio-[0-5]$/.test(q?.categoryId));
   for (const item of candidateDeck.questions) {
     const res = validateQuizQuestion(item as Partial<QuizQuestion>, {
       existingPromptsNorm: seenPrompts,
+      preserveMatrixSlot: studioMatrix,
     });
     if (res.valid && res.normalized) {
       seenPrompts.add(questionUniquenessKey(res.normalized));
@@ -1174,6 +1178,9 @@ export function validateAndImportDeckJson(
           : candidateDeck.boardMode === 'team_bundles'
             ? 'team_bundles'
             : 'categories',
+      selectedDifficulties: studioMatrix && Array.isArray(candidateDeck.selectedDifficulties)
+        ? [...new Set(candidateDeck.selectedDifficulties.filter((d): d is Difficulty => d === 'easy' || d === 'medium' || d === 'hard'))]
+        : undefined,
       teamCount:
         typeof candidateDeck.teamCount === 'number' ? candidateDeck.teamCount : undefined,
       ageGroup:

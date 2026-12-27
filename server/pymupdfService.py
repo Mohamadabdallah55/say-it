@@ -10,6 +10,8 @@ import base64
 import hashlib
 import json
 import sys
+import re
+import unicodedata
 from collections import Counter
 
 
@@ -66,7 +68,7 @@ def handle_probe():
     return 0
 
 
-def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
+def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16, studio=False):
     fitz, err = load_fitz()
     if fitz is None:
         print(json.dumps({"available": False, "error": err}, ensure_ascii=False))
@@ -75,6 +77,8 @@ def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
     doc = fitz.open(pdf_path)
     try:
         total_pages = doc.page_count
+        if studio and (not 1 <= total_pages <= 80 or doc.needs_pass):
+            raise ValueError("Invalid page count or locked document")
         pages = []
         raw_embedded = []
         xref_counter = Counter()
@@ -84,7 +88,14 @@ def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
             page = doc.load_page(idx)
             page_num = idx + 1
             raw_text = page.get_text("text") or ""
-            clean_text = " ".join(raw_text.split()).strip()
+            if studio:
+                # Normalize presentation forms only. Preserve mathematical superscripts and units.
+                raw_text = re.sub(r"[\ufb50-\ufdff\ufe70-\ufeff]", lambda m: unicodedata.normalize("NFKC", m.group()), raw_text)
+                # A broken ToUnicode map can insert extended Latin glyphs inside Arabic words.
+                broken_map = bool(re.search(r"[\u0600-\u06ff][\u0180-\u024f]|[\u0180-\u024f][\u0600-\u06ff]", raw_text))
+                clean_text = "\n".join(line.strip() for line in raw_text.splitlines() if line.strip())
+            else:
+                clean_text = " ".join(raw_text.split()).strip()
 
             tables_blocks = []
             if hasattr(page, "find_tables"):
@@ -122,6 +133,7 @@ def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
                 "imageCount": len(page_images),
                 "drawingsCount": drawings_count,
                 "isScanned": bool(is_scanned),
+                **({"brokenMap": broken_map} if studio else {}),
                 "hasVisuals": bool(has_visuals),
             })
 
@@ -129,6 +141,8 @@ def handle_inspect(pdf_path, max_render_pages=14, max_embedded_images=16):
             pw = max(1.0, float(page_rect.width))
             ph = max(1.0, float(page_rect.height))
 
+            if studio and max_embedded_images == 0:
+                continue
             for img_info in page_images:
                 xref = img_info[0]
                 xref_counter[xref] += 1
@@ -296,7 +310,7 @@ def handle_crop(pdf_path, page_num, box_str):
         doc.close()
 
 
-def read_image(filename, data_dir):
+def read_image(filename, data_dir, studio=False):
     import tesserocr
     from PIL import Image, ImageOps
     with Image.open(filename) as image:
@@ -311,12 +325,12 @@ def read_image(filename, data_dir):
         # Bilingual mode can misread Arabic diacritics as Latin words.
         arabic = sum('\u0621' <= c <= '\u064a' for c in text)
         latin = sum(c.isascii() and c.isalpha() for c in text)
-        if arabic > 15 and arabic > 2 * latin:
+        if arabic > 15 and arabic > (latin if studio else 2 * latin):
             with tesserocr.PyTessBaseAPI(path=data_dir, lang="ara", psm=6) as api:
                 api.SetImage(gray)
                 arabic_text = api.GetUTF8Text().strip()
                 score = api.MeanTextConf()
-                if score > confidence or (latin >= 5 and score >= confidence - 10):
+                if score > confidence or (latin >= 5 and score >= confidence - 10) or (studio and latin > arabic / 5 and score >= 40):
                     text, confidence = arabic_text, score
         # When heavily marked up, prefer the vision model to a noisy transcription.
         if arabic and (latin > arabic / 5 or sum('\u064b' <= c <= '\u065f' for c in text) > arabic / 5):
@@ -329,14 +343,14 @@ def main():
         print(json.dumps({"error": "Missing command (probe | inspect | render | crop)"}))
         return 1
     cmd = sys.argv[1]
-    if cmd == "ocr" and len(sys.argv) == 4:
-        return read_image(sys.argv[2], sys.argv[3])
+    if cmd in ("ocr", "studio-ocr") and len(sys.argv) == 4:
+        return read_image(sys.argv[2], sys.argv[3], studio=cmd == "studio-ocr")
     if cmd == "probe":
         return handle_probe()
-    if cmd == "inspect" and len(sys.argv) >= 3:
+    if cmd in ("inspect", "studio-inspect") and len(sys.argv) >= 3:
         max_render = int(sys.argv[3]) if len(sys.argv) >= 4 else 14
         max_imgs = int(sys.argv[4]) if len(sys.argv) >= 5 else 16
-        return handle_inspect(sys.argv[2], max_render_pages=max_render, max_embedded_images=max_imgs)
+        return handle_inspect(sys.argv[2], max_render_pages=max_render, max_embedded_images=max_imgs, studio=cmd == "studio-inspect")
     if cmd == "render" and len(sys.argv) >= 4:
         page_numbers = [int(x) for x in sys.argv[3].split(",") if x.strip().isdigit()]
         if not page_numbers or len(page_numbers) > 3:

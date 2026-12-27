@@ -188,7 +188,10 @@ class RoomManager {
 
     // Shuffle before applying play history so unseen questions keep priority when a cycle resets.
     // Final safety net for saved, imported, recovered, and legacy question decks.
-    const questions = applyQuestionDifficultyEngine([...deck.questions]);
+    // The matrix fixes one points slot per category, team and difficulty.
+    const questions = applyQuestionDifficultyEngine([...deck.questions], {
+      autoApply: !(deck.boardMode === 'category_team_matrix' && deck.questions.every(q => /^studio-[0-5]$/.test(q.categoryId))),
+    });
     for (let index = questions.length - 1; index > 0; index--) {
       const other = crypto.randomInt(index + 1);
       [questions[index], questions[other]] = [questions[other], questions[index]];

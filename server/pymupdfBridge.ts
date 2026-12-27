@@ -14,6 +14,7 @@ export interface PyMuPdfPageInfo {
   num: number;
   text: string;
   charCount: number;
+  brokenMap?: boolean;
   alnumCount: number;
   hasTables: boolean;
   tableCount: number;
@@ -130,7 +131,7 @@ export function resetPyMuPdfProbeCache(): void {
 
 export async function inspectPdfWithPyMuPdf(
   buffer: Buffer,
-  options?: { maxRenderPages?: number; maxEmbeddedImages?: number },
+  options?: { maxRenderPages?: number; maxEmbeddedImages?: number; studio?: boolean },
 ): Promise<PyMuPdfInspectResult> {
   const probe = await probePyMuPdf();
   if (!probe.available || !probe.pythonBin) {
@@ -153,7 +154,7 @@ export async function inspectPdfWithPyMuPdf(
     const maxImgs = String(options?.maxEmbeddedImages ?? 16);
     const { stdout } = await execFileAsync(
       probe.pythonBin,
-      [PYMUPDF_SCRIPT_PATH, 'inspect', pdfPath, maxRender, maxImgs],
+      [PYMUPDF_SCRIPT_PATH, options?.studio ? 'studio-inspect' : 'inspect', pdfPath, maxRender, maxImgs],
       {
         timeout: 90_000,
         maxBuffer: 64 * 1024 * 1024,
@@ -292,6 +293,11 @@ export async function cropPdfRegionWithPyMuPdf(
 let reading = false;
 const readers: Array<() => void> = [];
 export async function readLessonImage(base64: string) {
+  const result = await readStudioImage(base64, false);
+  return result && result.confidence >= 60 ? result.text : '';
+}
+
+export async function readStudioImage(base64: string, studio = true) {
   const data = process.env.PDF_OCR_DATA || path.resolve(THIS_DIR, '../.venv-pdf/tessdata');
   if (!await fs.access(data).then(() => true, () => false)) return '';
   const { pythonBin } = await probePyMuPdf();
@@ -303,11 +309,12 @@ export async function readLessonImage(base64: string) {
     dir = await fs.mkdtemp(path.join(tmpdir(), 'lesson-ocr-'));
     const input = path.join(dir, 'page');
     await fs.writeFile(input, Buffer.from(base64, 'base64'));
-    const {stdout} = await execFileAsync(pythonBin, [PYMUPDF_SCRIPT_PATH, 'ocr', input, data], {
+    const {stdout} = await execFileAsync(pythonBin, [PYMUPDF_SCRIPT_PATH, studio ? 'studio-ocr' : 'ocr', input, data], {
       timeout: 18000, maxBuffer: 1024 * 1024, env: {...process.env, OMP_THREAD_LIMIT:'1'},
     });
     const {text, confidence} = JSON.parse(stdout);
-    return confidence >= 60 && typeof text === 'string' && (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 40 ? text : '';
+    return typeof text === 'string' && Number.isFinite(confidence) && (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= (studio ? 10 : 40)
+      ? {text, confidence: Number(confidence)} : '';
   } catch {
     console.warn('[pdf-analysis] native OCR unavailable, attempting vision');
     return '';
