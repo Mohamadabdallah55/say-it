@@ -1,4 +1,4 @@
-import { normalizeArabicText } from '../src/game/pdfValidation';
+import { normalizeArabicText, questionList } from '../src/game/pdfValidation';
 import type {
   CoverageValidationReport,
   PageRange,
@@ -457,8 +457,17 @@ export interface RawGeminiQuestionShape {
 
 export function normalizeRawGeminiQuestion<T extends RawGeminiQuestionShape>(raw: T): T {
   const next: T = { ...raw };
-  if (typeof next.prompt === 'string') next.prompt = next.prompt.trim();
-  if (typeof next.answer === 'string') next.answer = next.answer.trim();
+  next.prompt = typeof raw.prompt === 'string' ? raw.prompt.trim() : '';
+  next.answer = typeof raw.answer === 'string' ? raw.answer.trim() : '';
+  next.acceptableAnswers = questionList(raw.acceptableAnswers, true);
+  next.options = questionList(raw.options);
+  next.orderItems = questionList(raw.orderItems);
+  next.correctOrder = questionList(raw.correctOrder);
+  for (const key of ['hint', 'explanation', 'sourceSnippet', 'subtopic', 'sourceRef'] as const) {
+    if (key in next && typeof (next as Record<string, unknown>)[key] !== 'string') {
+      Reflect.deleteProperty(next, key);
+    }
+  }
 
   if (next.questionType === 'multiple_choice' && Array.isArray(next.options)) {
     const deduped: string[] = [];

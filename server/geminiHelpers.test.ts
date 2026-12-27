@@ -1,3 +1,4 @@
+import { validateQuizQuestion } from '../src/game/pdfValidation';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -264,3 +265,26 @@ test('buildPageRangeExcerpt prioritizes assigned pageRange over distant pages', 
 
 
 
+
+test('malformed optional answer lists do not interrupt the rest of a batch', () => {
+  const inputs = [' جواب بديل ', '["جواب بديل"]', [null, ' جواب بديل ', {}], {}, null];
+  const results = inputs.map(acceptableAnswers => {
+    const input = {prompt:'ما عاصمة الأردن؟', answer:'عمّان', acceptableAnswers} as any;
+    const candidate = normalizeRawGeminiQuestion(input);
+    const saved = validateQuizQuestion(input);
+    assert.ok(saved.valid);
+    assert.deepEqual(candidate.acceptableAnswers, saved.normalized?.acceptableAnswers);
+    return candidate.acceptableAnswers;
+  });
+  assert.deepEqual(results, [['جواب بديل'], ['جواب بديل'], ['جواب بديل'], [], []]);
+});
+
+test('bad required lists reject the candidate without shifting indices or throwing', () => {
+  for (const fields of [
+    {questionType:'multiple_choice', options:['أ', null, 'ب', 'ج'], correctOptionIndex:2},
+    {questionType:'order_steps', orderItems:'not a list', correctOrder:{}},
+  ]) {
+    const input = {prompt:'اختر الإجابة الصحيحة', answer:'ب', ...fields} as any;
+    assert.equal(validateQuizQuestion(normalizeRawGeminiQuestion(input)).valid, false);
+  }
+});

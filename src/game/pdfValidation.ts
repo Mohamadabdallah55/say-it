@@ -120,6 +120,24 @@ export function getQuestionImageSrc(
   return undefined;
 }
 
+// Provider responses and saved decks are untyped at runtime. Never shift a
+// choice index or silently drop a step when a required list is malformed.
+export function questionList(value: unknown, alternatives = false): string[] | undefined {
+  if (value == null) return alternatives ? [] : undefined;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (text.startsWith('[')) {
+      try { value = JSON.parse(text); } catch { return []; }
+    } else {
+      return alternatives && text ? [text] : [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+  const clean = value.flatMap(item =>
+    typeof item === 'string' && item.trim() ? [item.trim()] : []);
+  return alternatives || clean.length === value.length ? clean : [];
+}
+
 export function resolveOrder(q: Partial<QuizQuestion>) {
   const items = q.orderItems ?? [];
   const ordered = q.correctOrder ?? q.answer?.split(/\s*(?:←|→|->)\s*/) ?? [];
@@ -214,8 +232,15 @@ export function validateQuizQuestion(
     existingPromptsNorm?: Set<string>;
   },
 ): { valid: boolean; reason?: string; normalized?: QuizQuestion } {
-  const prompt = (question.prompt || '').trim();
-  const answer = (question.answer || '').trim();
+  question = {
+    ...question,
+    acceptableAnswers: questionList(question.acceptableAnswers, true),
+    options: questionList(question.options),
+    orderItems: questionList(question.orderItems),
+    correctOrder: questionList(question.correctOrder),
+  };
+  const prompt = typeof question.prompt === 'string' ? question.prompt.trim() : '';
+  const answer = typeof question.answer === 'string' ? question.answer.trim() : '';
 
   if (prompt.length < 6) {
     return { valid: false, reason: 'نص السؤال قصير جدًا أو غير واضح.' };
@@ -304,11 +329,11 @@ export function validateQuizQuestion(
     prompt,
     startingLetter: typeof question.startingLetter === 'string' ? question.startingLetter.trim() || undefined : undefined,
     answer,
-    acceptableAnswers: (question.acceptableAnswers || []).map((a) => a.trim()).filter(Boolean),
-    options: question.options?.map((o) => o.trim()).filter(Boolean),
+    acceptableAnswers: question.acceptableAnswers ?? [],
+    options: question.options,
     correctOptionIndex: question.correctOptionIndex,
     correctOrder,
-    orderItems: question.orderItems?.map((o) => o.trim()).filter(Boolean),
+    orderItems: question.orderItems,
     hint: question.hint?.trim() || undefined,
     explanation: question.explanation?.trim() || undefined,
     imageUrl: (() => {
