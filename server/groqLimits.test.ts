@@ -145,3 +145,53 @@ test('rejects truncated answers and non-person replies to attribution questions'
   assert.equal(plausibleAnswer('ما وصف الشجرة؟','شجر عظام طوال وهو'),false);
   assert.equal(plausibleAnswer('ما وصف الشجرة؟','شجر عظام طوال'),true);
 });
+
+test('Groq recovers from an empty, malformed or truncated reply, keeping the JSON contract', async t => {
+  const {groqLesson}=await import('./groq');
+  const old=process.env;
+  process.env={...old,GROQ_API_KEY:'mock',GROQ_MODEL:'qwen/qwen3.8-27b'};
+  t.after(()=>{process.env=old;});
+  const cases=[['stop',''],['stop','{"title":'],['length','{"title":"partial"}']];
+  const limits:number[]=[];
+  t.mock.method(globalThis,'fetch',async (_:string,init:RequestInit)=>{
+    const body=JSON.parse(String(init.body));
+    assert.equal(body.response_format.json_schema.strict,true);
+    const i=limits.length;
+    limits.push(body.max_completion_tokens);
+    const [finish_reason,content]=i%2===0 ? cases[i/2] : ['stop','{"title":"ok"}'];
+    return Response.json({choices:[{finish_reason,message:{content}}]});
+  });
+  for(const _ of cases) {
+    const result=await groqLesson({contents:'lesson',config:{responseMimeType:'application/json',maxOutputTokens:500,
+      responseJsonSchema:{type:'object',properties:{title:{type:'string'}},required:['title'],additionalProperties:false}}});
+    assert.deepEqual(JSON.parse(result),{title:'ok'});
+  }
+  assert.deepEqual(limits,[500,500,500,500,500,1000]);
+});
+
+test('an empty summary switches providers only with consent and does not affect later requests', async t=>{
+  const {requestLessonJson,withLessonFallback}=await import('./questionProvider');
+  const old=process.env;
+  process.env={...old,GROQ_API_KEY:'mock',NVIDIA_API_KEY:'mock',LESSON_OLLAMA_MODEL:''};
+  t.after(()=>{process.env=old;});
+  const calls:string[]=[];
+  t.mock.method(globalThis,'fetch',async (url:string)=>{
+    const host=new URL(url).hostname;
+    calls.push(host);
+    return Response.json({choices:[{message:{content:host==='api.groq.com'?'':'{"title":"lesson"}'}}]});
+  });
+  const ask=()=>requestLessonJson({contents:'summary',config:{responseMimeType:'application/json'}});
+  assert.equal(JSON.parse(await withLessonFallback(true,ask)).title,'lesson');
+  await assert.rejects(withLessonFallback(false,ask),/رد فارغ/);
+  assert.deepEqual(calls,['api.groq.com','api.groq.com','integrate.api.nvidia.com','api.groq.com','api.groq.com']);
+});
+
+test('gap repairs cannot split Arabic words or present uncertain verse transcriptions', async ()=>{
+  const {validGap,missingGapContext}=await import('./localBoard');
+  assert.equal(validGap('Mercury orbits the Sun.','Mercury orbits the Sun'),false);
+  assert.equal(missingGapContext('أكمل العبارة من الدرس: «ــــــ.»'),true);
+  assert.equal(missingGapContext('أكمل العبارة من الدرس: «Solar System | Jupiter ــــــ.»'),true);
+  assert.equal(validGap('المدينة محاطة بالجبال','جبال'),false);
+  assert.equal(validGap('المدينة القديمة محاطة بالجبال','بالجبال'),true);
+  assert.equal(validGap('نص بين قوسين ﴿كلمة﴾','كلمة'),false);
+});

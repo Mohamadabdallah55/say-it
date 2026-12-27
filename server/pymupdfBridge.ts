@@ -292,7 +292,7 @@ export async function cropPdfRegionWithPyMuPdf(
 let reading = false;
 const readers: Array<() => void> = [];
 export async function readLessonImage(base64: string) {
-  const data = path.resolve(THIS_DIR, '../.venv-pdf/tessdata');
+  const data = process.env.PDF_OCR_DATA || path.resolve(THIS_DIR, '../.venv-pdf/tessdata');
   if (!await fs.access(data).then(() => true, () => false)) return '';
   const { pythonBin } = await probePyMuPdf();
   if (!pythonBin || readers.length >= 8) return '';

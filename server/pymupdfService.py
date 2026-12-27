@@ -308,6 +308,19 @@ def read_image(filename, data_dir):
             api.SetImage(gray)
             text = api.GetUTF8Text().strip()
             confidence = api.MeanTextConf()
+        # Bilingual mode can misread Arabic diacritics as Latin words.
+        arabic = sum('\u0621' <= c <= '\u064a' for c in text)
+        latin = sum(c.isascii() and c.isalpha() for c in text)
+        if arabic > 15 and arabic > 2 * latin:
+            with tesserocr.PyTessBaseAPI(path=data_dir, lang="ara", psm=6) as api:
+                api.SetImage(gray)
+                arabic_text = api.GetUTF8Text().strip()
+                score = api.MeanTextConf()
+                if score > confidence or (latin >= 5 and score >= confidence - 10):
+                    text, confidence = arabic_text, score
+        # When heavily marked up, prefer the vision model to a noisy transcription.
+        if arabic and (latin > arabic / 5 or sum('\u064b' <= c <= '\u065f' for c in text) > arabic / 5):
+            confidence = min(confidence, 55)
     print(json.dumps({"text": text, "confidence": confidence}))
 
 
