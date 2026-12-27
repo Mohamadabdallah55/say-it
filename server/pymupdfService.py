@@ -296,11 +296,28 @@ def handle_crop(pdf_path, page_num, box_str):
         doc.close()
 
 
+def read_image(filename, data_dir):
+    import tesserocr
+    from PIL import Image, ImageOps
+    with Image.open(filename) as image:
+        if image.width * image.height > 16000000:
+            raise ValueError("Oversize OCR image")
+        image.thumbnail((2000, 2400))
+        gray = ImageOps.exif_transpose(image).convert("L")
+        with tesserocr.PyTessBaseAPI(path=data_dir, lang="ara+eng", psm=3) as api:
+            api.SetImage(gray)
+            text = api.GetUTF8Text().strip()
+            confidence = api.MeanTextConf()
+    print(json.dumps({"text": text, "confidence": confidence}))
+
+
 def main():
     if len(sys.argv) < 2:
         print(json.dumps({"error": "Missing command (probe | inspect | render | crop)"}))
         return 1
     cmd = sys.argv[1]
+    if cmd == "ocr" and len(sys.argv) == 4:
+        return read_image(sys.argv[2], sys.argv[3])
     if cmd == "probe":
         return handle_probe()
     if cmd == "inspect" and len(sys.argv) >= 3:

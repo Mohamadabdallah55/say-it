@@ -287,3 +287,33 @@ export async function cropPdfRegionWithPyMuPdf(
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }
+
+// Keep uploads isolated and limit the number of native OCR workers on small hosts.
+let reading = false;
+const readers: Array<() => void> = [];
+export async function readLessonImage(base64: string) {
+  const data = path.resolve(THIS_DIR, '../.venv-pdf/tessdata');
+  if (!await fs.access(data).then(() => true, () => false)) return '';
+  const { pythonBin } = await probePyMuPdf();
+  if (!pythonBin || readers.length >= 8) return '';
+  if (reading) await new Promise<void>(resolve => readers.push(resolve));
+  else reading = true;
+  let dir: string | undefined;
+  try {
+    dir = await fs.mkdtemp(path.join(tmpdir(), 'lesson-ocr-'));
+    const input = path.join(dir, 'page');
+    await fs.writeFile(input, Buffer.from(base64, 'base64'));
+    const {stdout} = await execFileAsync(pythonBin, [PYMUPDF_SCRIPT_PATH, 'ocr', input, data], {
+      timeout: 18000, maxBuffer: 1024 * 1024, env: {...process.env, OMP_THREAD_LIMIT:'1'},
+    });
+    const {text, confidence} = JSON.parse(stdout);
+    return confidence >= 60 && typeof text === 'string' && (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 40 ? text : '';
+  } catch {
+    console.warn('[pdf-analysis] native OCR unavailable, attempting vision');
+    return '';
+  } finally {
+    const next = readers.shift();
+    if (next) next(); else reading = false;
+    if (dir) await fs.rm(dir, {recursive:true, force:true}).catch(() => {});
+  }
+}
