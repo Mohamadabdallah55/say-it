@@ -1,3 +1,4 @@
+import { countdown, retryDelay } from '../studio/retry';
 import { propose, shortlist } from '../studio/illustrations';
 import { Visual } from '../studio/Visual';
 import { knowledge } from '../studio/knowledge';
@@ -126,11 +127,9 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
   function edit(patch: Partial<Job>) {
     void save({ ...current.current!, ...patch });
   }
-  async function request(action: string, body: any) {
+  async function request(action: string, body: any, attempt = 0): Promise<any> {
     const j = current.current!,
       sig = task.current?.signal;
-    if (j.until > Date.now() && !['save', 'status', 'extract', 'ocr'].includes(action))
-      throw Error('لا يزال المزوّد في فترة الانتظار. المسوّدة محفوظة.');
     if (!['status', 'extract', 'ocr', 'save', 'test'].includes(action) && !j.consent)
       throw Error('فعّل الموافقة لإرسال محتوى الدرس.');
     const token = await auth.currentUser?.getIdToken();
@@ -155,8 +154,23 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
     });
     const result = await res.json().catch(() => null);
     if (!res.ok || !result) {
-      if (result?.until) edit({ until: result.until });
-      throw Error(result?.error || 'تعذّر الاتصال بالخادم. المحاولة التالية تبدأ من آخر خطوة محفوظة.');
+      const delay = retryDelay(action, res.status, result, attempt);
+      if (delay && sig) {
+        await countdown(delay, sig, (seconds) =>
+          work('ضغط مؤقت. سنعيد نفس الطلب تلقائيًا بعد ' + seconds + ' ثانية'),
+        );
+        sig.throwIfAborted();
+        work('استئناف الخطوة الحالية');
+        return request(action, body, attempt + 1);
+      }
+      const until = Number(result?.until);
+      const resume =
+        Number.isFinite(until) && until > Date.now()
+          ? ' • المحاولة التالية بعد ' + new Date(until).toLocaleString('ar-JO')
+          : '';
+      throw Error(
+        (result?.error || 'تعذّر الاتصال بالخادم. المحاولة التالية تبدأ من آخر خطوة محفوظة.') + resume,
+      );
     }
     return result;
   }
@@ -280,7 +294,6 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
       const next = {
         ...j,
         stage: 3,
-        until: 0,
         attempts: only ? { ...j.attempts, [only]: 0 } : {},
         items: j.items.filter((q) => q.id !== only),
         pending: j.pending.filter((id) => id !== only),
@@ -288,7 +301,6 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
       const old = j.items.find((q) => q.id === only);
       if (!j.consent) throw Error('فعّل الموافقة أولًا.');
       if (!j.manual && j.pages.some((p) => p.review)) throw Error('راجع الصفحات غير المؤكدة أولًا.');
-      if (j.until > Date.now()) throw Error('انتظر انتهاء المهلة قبل المتابعة.');
       if (!only) await save(next);
       try {
         // A one-slot replacement is provisional. Keep the last approved draft on disk until it passes.
@@ -323,7 +335,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
           ) ||
             current.current!.pending.includes(only))
         ) {
-          const fallback = { ...j, until: current.current!.until, stage: 4 };
+          const fallback = { ...j, stage: 4 };
           current.current = fallback;
           set(fallback);
           await checkpoint(uid, fallback);
@@ -405,7 +417,6 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
       {msg && (
         <p className="studio-info" role="status">
           {msg}
-          {j.until > Date.now() ? ' • الموعد المتوقع ' + new Date(j.until).toLocaleString('ar-JO') : ''}
         </p>
       )}
       {busy && (

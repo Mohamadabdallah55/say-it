@@ -29,7 +29,7 @@ function allow(id: string, limit: number) {
     limits.set(id, cur);
   }
   if (++cur.n > limit || limits.size > 4000)
-    throw new StudioError('انتظر قليلًا قبل المحاولة مجددًا.', 429, cur.until);
+    throw new StudioError('انتظر قليلًا قبل المحاولة مجددًا.', 429, cur.until, true);
 }
 async function identity(req: express.Request) {
   if (
@@ -85,7 +85,8 @@ function reply(res: express.Response, e: unknown) {
     e instanceof StudioError
       ? e
       : new StudioError('تعذّرت معالجة هذه الخطوة. راجع المدخلات وأعد المحاولة.', 422);
-  res.status(err.status).json({ error: err.message, until: err.until });
+  if (err.until > Date.now()) res.set('Retry-After', String(Math.ceil((err.until - Date.now()) / 1000)));
+  res.status(err.status).json({ error: err.message, until: err.until, retryable: err.resumable });
 }
 router.use(async (req, res, next) => {
   try {
@@ -215,7 +216,10 @@ router.post('/save', (req, res) => {
 router.post('/:action', async (req, res) => {
   const user = res.locals.user;
   if (active.size >= 2 || active.has(user.uid))
-    return reply(res, new StudioError('يجري تنفيذ طلب آخر. انتظر حتى يكتمل.', 429, Date.now() + 5000));
+    return reply(
+      res,
+      new StudioError('يجري تنفيذ طلب آخر. انتظر حتى يكتمل.', 429, Date.now() + 5000, true),
+    );
   active.add(user.uid);
   const abort = new AbortController();
   res.once('close', () => {

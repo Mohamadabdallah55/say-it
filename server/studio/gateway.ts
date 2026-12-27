@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { rateLimit } from './rateLimit';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -7,6 +8,7 @@ export class StudioError extends Error {
     message: string,
     public status = 422,
     public until = 0,
+    public resumable = false,
   ) {
     super(message);
   }
@@ -37,12 +39,22 @@ export function freeModel(m: Model, vision = false, max = 1000) {
     m.architecture.input_modalities.includes(vision ? 'image' : 'text')
   );
 }
+class ModelsBusy extends StudioError {}
+const modelCooldown = new Map<string, number>();
 let registry: Model[] = [],
   expires = 0;
 async function choose(signal: AbortSignal, vision: boolean, max: number) {
   if (expires <= Date.now()) {
     const res = await fetch(root + 'models', { redirect: 'error', signal });
-    if (!res.ok) throw failure(res.status, res.headers.get('retry-after'));
+    if (!res.ok) {
+      if (res.status === 429) {
+        const limit = rateLimit(res.headers, await res.json().catch(() => null));
+        const error = failure(429, null, limit.daily);
+        error.until = limit.until;
+        throw error;
+      }
+      throw failure(res.status, res.headers.get('retry-after'));
+    }
     const body = await res.json();
     if (!Array.isArray(body?.data)) throw new StudioError('دليل النماذج غير متاح.', 503);
     registry = body.data;
@@ -51,11 +63,19 @@ async function choose(signal: AbortSignal, vision: boolean, max: number) {
   const score = (m: Model) =>
     Number(/qwen|gemma|llama|mistral/i.test(m.id)) +
     2 * Number(m.supported_parameters?.includes('response_format') === true);
-  const chosen = registry
-    .filter((m) => freeModel(m, vision, max))
-    .sort((a, b) => score(b) - score(a))[0];
-  if (!chosen) throw new StudioError('لا يوجد نموذج مجاني مناسب حاليًا.', 503);
-  return chosen;
+  const eligible = registry.filter((m) => freeModel(m, vision, max)).sort((a, b) => score(b) - score(a));
+  if (!eligible.length) throw new StudioError('لا يوجد نموذج مجاني مناسب حاليًا.', 503);
+  const now = Date.now();
+  for (const [id, until] of modelCooldown) if (until <= now) modelCooldown.delete(id);
+  const available = eligible.filter((m) => !modelCooldown.has(m.id));
+  if (!available.length)
+    throw new ModelsBusy(
+      'النماذج المجانية المناسبة مشغولة مؤقتًا.',
+      429,
+      Math.min(...eligible.map((m) => modelCooldown.get(m.id)!)),
+      true,
+    );
+  return available;
 }
 function counters() {
   return {
@@ -69,6 +89,8 @@ function counters() {
     until: 0,
     success: 0,
     last: '',
+    lastStatus: 0,
+    resumable: false,
     model: '',
   };
 }
@@ -116,6 +138,8 @@ export function diagnostics() {
       enabled,
       ...s,
       averageMs: s.ok ? Math.round(s.ms / s.ok) : 0,
+      coolingModels:
+        name === 'OpenRouter' ? [...modelCooldown.values()].filter((t) => t > Date.now()).length : 0,
       state: !configured
         ? 'غير مهيأ'
         : !enabled
@@ -148,9 +172,10 @@ export function failure(status: number, retry: string | null, daily = false) {
     status === 429 ? 429 : 503,
     Math.max(
       at || 0,
-      now + delay,
+      at > now ? at : now + delay,
       daily ? Date.parse(new Date(now).toISOString().slice(0, 10)) + 86400000 : 0,
     ),
+    status === 429 && !daily,
   );
 }
 export type Ask = (
@@ -175,7 +200,7 @@ export function gateway(signal: AbortSignal, only?: Provider): Ask {
         { enabled, key } = config(p);
       if (!enabled || (only && only !== p) || (cf && image)) continue;
       if (s.until > Date.now()) {
-        failures.push(new StudioError(p + ' — ' + s.last, 429, s.until));
+        failures.push(new StudioError(p + ' — ' + s.last, s.lastStatus || 503, s.until, s.resumable));
         continue;
       }
       // Persist the reservation before dispatch. Aborts and parallel users still consume quota.
@@ -184,9 +209,11 @@ export function gateway(signal: AbortSignal, only?: Provider): Ask {
       if (cf ? s.neurons + estimated > 9000 : s.reserved >= 45) {
         const e = failure(429, null, true);
         s.last = e.message;
+        s.lastStatus = e.status;
+        s.resumable = false;
         s.until = e.until;
         persist();
-        failures.push(e);
+        failures.push(new StudioError(p + ' — ' + e.message, e.status, e.until));
         continue;
       }
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -195,9 +222,13 @@ export function gateway(signal: AbortSignal, only?: Provider): Ask {
         let status = 0,
           started = Date.now(),
           retry: string | null = null,
-          daily = false;
+          scoped = false,
+          alternate = false;
         try {
-          const route = cf ? null : await choose(timed, !!image, max);
+          const options = cf ? [] : await choose(timed, !!image, max);
+          const route = options[0];
+          if (s.until > Date.now()) throw new StudioError(s.last, s.lastStatus, s.until, s.resumable);
+          alternate = options.some((m) => m.id !== route.id);
           const url = cf
             ? 'https://api.cloudflare.com/client/v4/accounts/' +
               process.env.CLOUDFLARE_ACCOUNT_ID +
@@ -248,9 +279,16 @@ export function gateway(signal: AbortSignal, only?: Provider): Ask {
           retry = r.headers.get('retry-after');
           const body = await r.json().catch(() => null);
           if (!r.ok || body?.success === false || body?.error) {
-            status = Number(body?.error?.code) || status;
-            daily = status === 429 && /daily|per.day|neurons/i.test(JSON.stringify(body));
-            throw failure(status, retry, daily);
+            if (r.ok) status = Number(body?.error?.code) || 502;
+            if (status === 429) {
+              const limit = rateLimit(r.headers, body);
+              scoped = !cf && limit.modelOnly;
+              if (scoped) modelCooldown.set(route.id, limit.until);
+              const e = failure(status, retry, limit.daily);
+              e.until = limit.until;
+              throw e;
+            }
+            throw failure(status, retry);
           }
           const u = body?.result?.usage ?? body?.usage;
           const total = u?.total_tokens ?? u?.prompt_tokens + u?.completion_tokens;
@@ -267,16 +305,27 @@ export function gateway(signal: AbortSignal, only?: Provider): Ask {
           s.ok++;
           s.success = Date.now();
           s.ms += s.success - started;
-          s.last = '';
-          s.until = 0;
+          // An older in-flight success must not cancel an account-wide limit.
+          if (s.until <= Date.now()) {
+            s.last = '';
+            s.until = 0;
+            s.lastStatus = 0;
+            s.resumable = false;
+          }
           persist();
           return json;
         } catch (err) {
           signal.throwIfAborted();
           s.failed++;
-          if (status === 429) s.limited++;
           const e = err instanceof StudioError ? err : failure(timed.aborted ? 408 : status, retry);
-          s.last = e.message;
+          if (e.status === 429) s.limited++;
+          if (scoped || e instanceof ModelsBusy) {
+            // A busy upstream should not lock text, vision and the entire service.
+            persist();
+            if (scoped && alternate && !only && attempt === 0 && s.reserved < 45) continue;
+            failures.push(new StudioError(p + ' — ' + e.message, e.status, e.until, e.resumable));
+            break;
+          }
           if (
             !only &&
             !attempt &&
@@ -288,19 +337,26 @@ export function gateway(signal: AbortSignal, only?: Provider): Ask {
             await wait(500 + Math.random() * 500, undefined, { signal });
             continue;
           }
-          s.until = e.until || Date.now() + 30000;
+          if (s.until <= Date.now() || e.until > s.until) {
+            s.until = e.until || Date.now() + 30000;
+            s.last = e.message;
+            s.lastStatus = e.status;
+            s.resumable = e.resumable;
+          }
           persist();
-          failures.push(new StudioError(p + ' — ' + s.last, e.status, s.until));
+          failures.push(new StudioError(p + ' — ' + s.last, s.lastStatus, s.until, s.resumable));
           break;
         }
       }
     }
     if (!failures.length)
       throw new StudioError('لا يوجد مزوّد مجاني مفعّل لهذه المهمة. يمكنك الإكمال يدويًا.', 503);
+    const earliest = failures.reduce((a, b) => (a.until <= b.until ? a : b));
     throw new StudioError(
       failures.map((e) => e.message).join(' • '),
-      failures.some((e) => e.status === 429) ? 429 : 503,
-      Math.min(...failures.map((e) => e.until)),
+      earliest.status,
+      earliest.until,
+      earliest.resumable,
     );
   };
 }
