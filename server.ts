@@ -99,6 +99,7 @@ const MAX_CONCURRENT_PDF_EXTRACTIONS = 1;
 const MAX_PDF_BATCH_BYTES = 40 * 1024 * 1024;
 
 async function startServer() {
+  const studioV2 = process.env.PDF_STUDIO_V2 === 'true';
   const app = express();
   app.use('/api/words', express.json({limit:'32kb'}), wordRouter);
   app.use('/api/drawing', express.json({limit:'128kb'}), drawingRouter);
@@ -165,6 +166,7 @@ async function startServer() {
 
   // Health checks must not spawn Python or contact any AI model.
   app.get('/api/health', (_req, res) => {
+    if (studioV2) return res.json({ok:true,service:'yemken-hay',version:2,pdfStudio:2});
     res.json({ok:true,service:'yemken-hay',version:2,aiConfigured:pdfGeminiConfigured(),aiModel:lessonProvider().model,aiProvider:lessonProvider().provider});
   });
 
@@ -183,8 +185,21 @@ async function startServer() {
       message: configured ? 'محرك الدروس مهيّأ على الخادم' : 'محرك الدروس غير مهيّأ على الخادم.',
     });
   };
-  app.get('/api/pdf/ai-status', pdfAiStatus);
-  app.get('/api/local-ai/status', pdfAiStatus); // Older cached clients can still read status.
+  app.get('/api/pdf/version', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ version: studioV2 ? 2 : 1 });
+  });
+  if (studioV2) {
+    const { studioRouter } = await import('./server/studio/routes');
+    app.use('/api/pdf/v2', selectLibrary, studioRouter);
+    // Cached legacy clients must never fall through to a different AI provider.
+    app.use(['/api/pdf', '/api/local-ai/status'], (_req, res) =>
+      res.status(410).json({error: 'حدّث الصفحة لفتح استوديو الدروس الجديد.'}));
+  } else {
+    app.use('/api/pdf/v2', (_req, res) =>
+      res.status(404).json({error: 'حدّث الصفحة للعودة إلى الاستوديو السابق.'}));
+    app.get('/api/pdf/ai-status', pdfAiStatus);
+    app.get('/api/local-ai/status', pdfAiStatus);
+  }
 
   // Official banks are bundled at process startup; reuse their serialized index.
   let builtinCatalogJson: string | undefined;

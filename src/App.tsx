@@ -25,7 +25,13 @@ const LobbySetup = lazy(() => import('./components/LobbySetup').then(m => ({ def
 const SilentActingScreen = lazy(() => import('./components/SilentActingScreen').then(m => ({ default: m.SilentActingScreen })));
 // Large tools are fetched only when opened, not when joining or starting a quiz.
 const AdminPanel = lazy(() => import('./components/AdminPanel').then(m => ({ default: m.AdminPanel })));
-const PdfStudio = lazy(() => import('./components/PdfStudio').then(m => ({ default: m.PdfStudio })));
+const PdfStudio = lazy(async () => {
+  const useV2 = await fetch('/api/pdf/version', { cache: 'no-store', signal: AbortSignal.timeout?.(5000) })
+    .then(async r => r.ok && (await r.json()).version === 2)
+    .catch(() => false);
+  const studio = useV2 ? await import('./components/PdfStudioV2') : await import('./components/PdfStudio');
+  return { default: studio.PdfStudio };
+});
 const SavedLibrary = lazy(() => import('./components/SavedLibrary').then(m => ({ default: m.SavedLibrary })));
 
 const Maher = lazy(() => import('./maher/Maher'));
