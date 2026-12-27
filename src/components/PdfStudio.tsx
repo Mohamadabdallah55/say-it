@@ -120,6 +120,17 @@ async function parseApiJson<T>(res: Response): Promise<T> {
   }
 }
 
+function SourcePhoto({file}: {file:File}) {
+  const [url,setUrl] = useState('');
+  useEffect(()=>{
+    const local = URL.createObjectURL(file);
+    setUrl(local);
+    return ()=>URL.revokeObjectURL(local);
+  },[file]);
+  return url ? <img src={url} alt={file.name} loading="lazy"
+    className="max-h-[32rem] w-full object-contain rounded-xl bg-white" /> : null;
+}
+
 export function PdfStudio({
   initialDeck,
   soundEnabled = true,
@@ -181,6 +192,18 @@ export function PdfStudio({
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const clearLesson = () => {
+    setAnalysis(null);
+    setPlan(null);
+    setDeck(null);
+    setRawText('');
+    setExtractedPages([]);
+    setExtractedVisuals([]);
+    setReviewEdited(false);
+    setGenProgress(null);
+    setStatusBanner(null);
+    setError(null);
+  };
   const inFlightRef = useRef(false);
 
   const [selectedQuestionId, setSelectedQuestionId] = useState('');
@@ -228,9 +251,12 @@ export function PdfStudio({
   };
 
   const stats = useMemo(() => {
-    if (!deck) return { total: 0, approved: 0, needsReview: 0, rejected: 0, backups: 0 };
+    if (!deck) return { total: 0, citedPages: 0, approved: 0, needsReview: 0, rejected: 0, backups: 0 };
     return {
       total: deck.questions.length,
+      citedPages: new Set(deck.questions
+        .filter(q => !q.isBackup && q.status !== 'rejected' && q.sourceSnippet?.trim() && q.pageNumber)
+        .map(q => JSON.stringify([q.sourceFileName, q.pageNumber]))).size,
       approved: deck.questions.filter((q) => q.status === 'approved').length,
       needsReview: deck.questions.filter((q) => q.status === 'needs_review').length,
       rejected: deck.questions.filter((q) => q.status === 'rejected').length,
@@ -275,11 +301,7 @@ export function PdfStudio({
 
     try {
       const formData = new FormData();
-      if (filesInput.length > 16 || filesInput.reduce((total,file)=>total+file.size,0)>40*1024*1024) {
-      setError('ارفع حتى 16 ملفًا بمجموع لا يتجاوز 40 ميجابايت.');
-      return;
-    }
-    for (const f of filesInput) {
+      for (const f of filesInput) {
         formData.append('files', f);
       }
       formData.append('ageGroup', ageGroup);
@@ -343,7 +365,8 @@ export function PdfStudio({
       setExtractedVisuals(visuals);
       setDeck(null);
       const matchingCachedPlan =
-        data.cachedPlan &&
+        data.cachedPlan && data.cachedPlan.fileHash === data.report.fileHash &&
+        selectedDifficulties.join() === data.cachedPlan.selectedDifficulties?.join() &&
         data.cachedPlan.categories.length === categoryCount &&
         data.cachedPlan.teamCount === teamCount &&
         Boolean(data.cachedPlan.coverageReport)
@@ -921,6 +944,7 @@ export function PdfStudio({
                           <button
                             type="button"
                             onClick={() => {
+                              clearLesson();
                               setAnalysis(job.analysis);
                               setPlan(job.plan);
                               setDeck(job.deck);
@@ -966,6 +990,7 @@ export function PdfStudio({
                   const chosen = Array.from(e.target.files ?? []);
                   e.target.value = '';
                   if (!chosen.length) return;
+                  clearLesson();
                   setSelectedFiles((prev) => {
                     const seen = new Set(prev.map((f) => `${f.name}:${f.size}`));
                     const next = [...prev];
@@ -1001,9 +1026,11 @@ export function PdfStudio({
                       <button
                         type="button"
                         aria-label={`إزالة ${file.name}`}
-                        onClick={() =>
-                          setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        disabled={Boolean(busyMessage)}
+                        onClick={() => {
+                          clearLesson();
+                          setSelectedFiles(prev => prev.filter((_, i) => i !== idx));
+                        }}
                         className="text-[#F05B63] hover:text-[#B91C1C] cursor-pointer"
                       >
                         <X className="w-4 h-4" />
@@ -1119,9 +1146,14 @@ export function PdfStudio({
               <details className="game-card-frame rounded-3xl p-5">
                 <summary className="cursor-pointer font-display font-black">راجع النص المستخرج قبل توليد الأسئلة</summary>
                 <p className="my-3 text-sm">قارن النص بالصور وصحّح أي خطأ، خصوصًا في الآيات والأسماء. أي تعديل ينشئ خطة جديدة.</p>
-                {extractedPages.map((page, index) => (
+                {extractedPages.map((page, index) => {
+                  const original = selectedFiles.length === extractedPages.length && selectedFiles.every(f=>!isPdfBatchFile(f))
+                    ? selectedFiles[index] : undefined;
+                  return (
                   <details key={page.num} className="py-2">
                     <summary className="cursor-pointer font-bold">الصفحة {page.num}</summary>
+                    <div className={original ? 'grid gap-3 md:grid-cols-2' : ''}>
+                    {original && <SourcePhoto file={original} />}
                     <textarea dir="auto" aria-label={`نص الصفحة ${page.num}`} rows={9}
                       className="w-full rounded-xl border-2 bg-white p-3 leading-8"
                       value={page.text} disabled={Boolean(busyMessage)}
@@ -1130,9 +1162,12 @@ export function PdfStudio({
                         setExtractedPages(prev => prev.map((p, i) => i === index ? {...p, text} : p));
                         setReviewEdited(true);
                         setPlan(null);
+                        setDeck(null);
                       }} />
+                    </div>
                   </details>
-                ))}
+                  );
+                })}
               </details>
             )}
             <div className="game-card-frame rounded-3xl p-6 space-y-4">
@@ -1387,7 +1422,7 @@ export function PdfStudio({
                     السماح بإرسال محتوى الدرس إلى NVIDIA لتوليد الأسئلة والتحقق منها إذا تعذّر Groq
                   </label>)}
                   <p className="text-xs font-bold text-[#291B40]/75 mt-0.5">
-                    مشتقة مباشرة من محتوى الدرس مع خريطة تغطية كاملة من الصفحة الأولى حتى الأخيرة وتوزيع متوازن للمواضيع الفرعية.
+                    راجع أسماء الفئات ونطاق صفحات كل فئة قبل توليد الأسئلة.
                   </p>
                 </div>
                 <span className="px-3 py-1.5 rounded-xl border-2 border-[#291B40] font-black text-xs bg-[#E8F8F2] text-[#00B978]">
@@ -1411,7 +1446,7 @@ export function PdfStudio({
                           plan.coverageReport.isFullCoverage ? 'text-[#00B978]' : 'text-[#E59A00]'
                         }`}
                       />
-                      <span>تقرير التحقق من التغطية الشاملة للملف</span>
+                      <span>توزيع الصفحات على الفئات المقترحة</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-black">
                       <span className="bg-white border border-[#291B40]/30 px-2.5 py-1 rounded-lg tabular-nums">
@@ -1426,11 +1461,11 @@ export function PdfStudio({
                           plan.coverageReport.isFullCoverage ? 'bg-[#00B978]' : 'bg-[#E59A00]'
                         }`}
                       >
-                        {plan.coverageReport.isFullCoverage ? 'تغطية مكتملة 100%' : 'تغطية جزئية'}
+                        {plan.coverageReport.isFullCoverage ? 'الخطة تشمل كل الصفحات' : 'الخطة تشمل بعض الصفحات'}
                       </span>
                     </div>
                   </div>
-                  <p className="text-xs font-bold text-[#291B40]/85">{plan.coverageReport.summary}</p>
+                  <p className="text-xs font-bold text-[#291B40]/85">ستظهر حصيلة الصفحات التي استُخدمت فعليًا في شاشة مراجعة الأسئلة.</p>
                   {plan.coverageReport.uncoveredPages.length > 0 && (
                     <p className="text-[11px] font-bold text-[#B77900]">
                       صفحات لم تُغطَّ بالكامل: {plan.coverageReport.uncoveredPages.join('، ')}
@@ -1581,7 +1616,7 @@ export function PdfStudio({
                 >
                   <Sparkles className="w-6 h-6" />
                   <span>
-                    ولّد مصفوفة {totalPlanQuestions} سؤالًا ({plan.categories.length} دفعات + تحقق ذاتي)
+                    ولّد {totalPlanQuestions} سؤالًا وتحقّق من الأدلة
                   </span>
                 </button>
               </div>
@@ -1608,6 +1643,11 @@ export function PdfStudio({
                     <span className="bg-[#EDE7F6] text-[#7042A1] px-2 py-0.5 rounded-md border border-[#7042A1]/30">
                       احتياطي: {stats.backups}
                     </span>
+                    {deck.pdfAnalysis && (
+                      <span className="rounded-md border border-[#7042A1]/30 bg-white px-2 py-0.5 text-[#513077]">
+                        صفحات استندت إليها الأسئلة الأساسية {stats.citedPages} من {deck.pdfAnalysis.totalPages}
+                      </span>
+                    )}
                     {stats.rejected > 0 && (
                       <span className="bg-[#FFE5E7] text-[#F05B63] px-2 py-0.5 rounded-md border border-[#F05B63]/40">
                         مرفوض: {stats.rejected}
@@ -2205,9 +2245,12 @@ export function PdfStudio({
                           )}
                           {(item.sourceSnippet || item.sourceFileName || item.pageNumber) && (
                             <p className="text-[10px] text-[#291B40]/65 mt-1 flex flex-wrap items-center gap-1.5">
+                              {item.isSensitiveReligious && item.verificationStatus === 'unverified' && (
+                                <span className="font-bold text-[#8a4300]">راجع النص الديني مع الأصل قبل الاعتماد</span>
+                              )}
                               {item.verificationStatus === 'verified' && (
                                 <span className="bg-[#E8F8F2] text-[#007F52] border border-[#00B978]/35 px-1.5 py-0.5 rounded font-black">
-                                  موثق
+                                  مطابق للنص المستخرج
                                 </span>
                               )}
                               <span>

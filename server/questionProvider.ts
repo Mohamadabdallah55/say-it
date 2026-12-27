@@ -31,7 +31,7 @@ export async function requestLessonJson(params: Parameters<typeof groqLesson>[0]
     try {
       return await groqLesson({...params, fastFallback:true});
     } catch (error) {
-      if (!(error instanceof Error) || !/^Groq:.*(?:\(429\)|HTTP (?:413|502|503|504)|تعذر الاتصال)/.test(error.message)) throw error;
+      if (!(error instanceof Error) || !/^Groq:.*(?:\(429\)|HTTP (?:413|502|503|504)|تعذر الاتصال|رد فارغ أو غير مكتمل|صيغة JSON غير صالحة)/.test(error.message)) throw error;
       board.reason = error.message;
       board.switched = true;
       board.notify(board.reason + ' نتابع توليد الأسئلة والتحقق منها عبر ' + (board.local ? 'Ollama' : 'NVIDIA') + '.');
@@ -48,7 +48,7 @@ export async function requestLessonJson(params: Parameters<typeof groqLesson>[0]
     return await nvidiaLesson(params);
   } catch (error) {
     const detail = error instanceof Error && error.message.startsWith('NVIDIA:') ? error.message : 'تعذر إكمال طلب NVIDIA.';
-    if (/HTTP (429|502|503|504)|انتهت مهلة|تعذر الوصول/.test(detail) && groqConfigured()) {
+    if (/HTTP (429|502|503|504)|انتهت مهلة|تعذر الوصول|رد غير مكتمل/.test(detail) && groqConfigured()) {
       board.nvidiaUnavailable = true;
       board.switched = false;
       board.notify('تعذّر استخدام NVIDIA. نتابع عبر Groq بعد انتهاء مهلة الطلبات.');
