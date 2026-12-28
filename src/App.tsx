@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TitleScreen } from './components/TitleScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import {
@@ -64,6 +64,13 @@ interface SavedRoomSummary {
 
 function AppContent() {
   const [screen, setScreen] = useState<ViewScreen>({ name: 'title' });
+  const previousScreen = useRef(screen.name);
+  useLayoutEffect(() => {
+    if (previousScreen.current !== screen.name) {
+      window.scrollTo({top: 0, behavior: 'instant'});
+      previousScreen.current = screen.name;
+    }
+  }, [screen.name]);
   const [serverDecks, setServerDecks] = useState<QuizDeck[]>([]);
   const [recoveredRecords, setRecoveredRecords] = useState<RecoveredDeckRecord[]>([]);
   const [hiddenDeckIds, setHiddenDeckIds] = useState<string[]>([]);

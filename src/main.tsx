@@ -7,7 +7,12 @@ import './index.css';
 import './night.css';
 import './components/wheel.css';
 import './components/film.css';
+import './components/mobile.css';
 import { installApiSessionFetch } from './utils/clientSession';
+
+// Never hold the first paint waiting for a third-party font server.
+const fonts = document.querySelector<HTMLLinkElement>('#extra-fonts');
+if (fonts) fonts.media = 'all';
 
 installApiSessionFetch();
 

@@ -1,3 +1,4 @@
+import { servePrecompressedAssets } from './server/staticCompression';
 import { localBoardModel } from './server/localBoard';
 import { withQuestionFallback, withLessonFallback } from './server/questionProvider';
 import { wordRouter } from './server/wordRooms';
@@ -938,6 +939,7 @@ async function startServer() {
       if (req.query.room || req.query.role) res.setHeader('X-Robots-Tag', 'noindex');
       next();
     });
+    app.use(servePrecompressedAssets(distDir));
     app.use(express.static(distDir, { setHeaders: (res, file) => {
       if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     }}));

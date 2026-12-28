@@ -1,0 +1,16 @@
+{
+  "name": "يمكن هاي | ساحة التحدي",
+  "short_name": "يمكن هاي",
+  "lang": "ar",
+  "dir": "rtl",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#140d22",
+  "theme_color": "#140d22",
+  "icons": [
+    { "src": "/brand/mark.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/brand/favicon.png", "sizes": "64x64", "type": "image/png" }
+  ]
+}
