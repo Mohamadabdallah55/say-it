@@ -8,6 +8,7 @@ import {
   Home,
   LogIn,
   LogOut,
+  Menu,
   Play,
   ShieldCheck,
   Volume2,
@@ -57,6 +58,9 @@ export function TopNavHeader({
     clearAuthError,
   } = useAccount();
 
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -78,6 +82,31 @@ export function TopNavHeader({
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const outside = (event: Event) => {
+      if (!header.current?.contains(event.target as Node)) setToolsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !menuOpen) {
+        setToolsOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    const desktop = matchMedia('(min-width: 960px)');
+    const close = () => setToolsOpen(false);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    desktop.addEventListener('change', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+      desktop.removeEventListener('change', close);
+    };
+  }, [toolsOpen, menuOpen]);
+
   const handleOpenAdmin = () => {
     soundFX.playClick();
     setMenuOpen(false);
@@ -88,10 +117,11 @@ export function TopNavHeader({
     }
   };
 
+  const quickLabel = activePage === 'lobby' ? 'اختار الفئات' : 'ابدأ مسابقة';
   const userInitial = (user?.displayName || user?.email || 'ل').trim().charAt(0).toUpperCase();
 
   return (
-    <header className="game-top-nav w-full bg-[#1C0A2B] border-b-[3px] border-[#12061D] py-2.5 sticky top-0 z-40">
+    <header ref={header} data-tools-open={toolsOpen} className="game-top-nav w-full bg-[#1C0A2B] border-b-[3px] border-[#12061D] py-2.5 sticky top-0 z-40">
       <div className="lobby-shell top-nav-wide flex flex-wrap items-center justify-between gap-3">
         {/* Group 1 (RTL Right): التنقل — Brand Logo & Primary Navigation */}
         <div className="top-nav-brand flex items-center gap-2 sm:gap-2.5">
@@ -99,6 +129,7 @@ export function TopNavHeader({
             type="button"
             onClick={() => {
               soundFX.playClick();
+              setToolsOpen(false);
               onHome();
             }}
             title="العودة إلى الرئيسية"
@@ -112,16 +143,28 @@ export function TopNavHeader({
             type="button"
             onClick={() => {
               soundFX.playClick();
+              setToolsOpen(false);
               onStartQuick();
             }}
-            title="بدء مسابقة جديدة"
+            title={quickLabel}
             className="game-btn-3d bg-[#FFE047] text-[#1F112E] px-4 min-h-[44px] rounded-xl font-display font-black text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>ابدأ مسابقة</span>
+            <span>{quickLabel}</span>
           </button>
 
         </div>
 
+        <div className="nav-yazan" onClickCapture={() => setToolsOpen(false)}><GameAssistantBot triggerVariant="icon" /></div>
+        <button type="button" className="nav-toggle" ref={toggle}
+          aria-label={toolsOpen ? 'إغلاق القائمة' : 'قائمة اللعبة'}
+          aria-controls="game-navigation" aria-expanded={toolsOpen}
+          onClick={() => { setMenuOpen(false); setToolsOpen(!toolsOpen); }}>
+          {toolsOpen ? <X /> : <Menu />}
+        </button>
+        <div id="game-navigation" className="nav-drawer" onClick={event => {
+          const button = (event.target as HTMLElement).closest('button');
+          if (button && !menuRef.current?.contains(button)) setToolsOpen(false);
+        }}>
         <nav aria-label="التنقل الرئيسي" className="top-nav-center flex items-center justify-center gap-1.5">
           <div className="flex items-center gap-1.5">
             {onBack && activePage !== 'title' && (
@@ -166,15 +209,15 @@ export function TopNavHeader({
                 soundFX.playClick();
                 onStartQuick();
               }}
-              aria-label="إعداد اللوحة"
-              title="إعداد اللوحة"
+              aria-label={quickLabel}
+              title={quickLabel}
               className={`game-btn-3d group relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer ${
                 activePage === 'lobby' ? 'bg-[#FFE047] text-[#1F112E]' : 'bg-[#FFFDF7] text-[#1F112E]'
               }`}
             >
               <Play className="w-4 h-4 fill-current rotate-180" />
               <span className="pointer-events-none absolute top-full mt-1.5 px-2 py-0.5 rounded-lg bg-[#1F112E] text-white text-[11px] font-bold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-50">
-                إعداد اللوحة
+                {quickLabel}
               </span>
             </button>
 
@@ -202,7 +245,6 @@ export function TopNavHeader({
         <div className="game-top-tools flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
           {/* Group 2: الأدوات */}
           <div role="group" aria-label="أدوات المسابقة" className="game-top-tool-buttons flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <GameAssistantBot triggerVariant="icon" />
 
             {onToggleSound && (
               <button
@@ -229,11 +271,12 @@ export function TopNavHeader({
                 soundFX.playClick();
                 onOpenSavedMatches();
               }}
+              aria-label="المباريات المحفوظة"
               title="المباريات المحفوظة"
               className="game-btn-3d bg-[#FFFDF7] text-[#1F112E] px-3.5 min-h-[44px] rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <FolderArchive className="w-4 h-4 text-[#63349B]" />
-              <span className="hidden md:inline">المباريات</span>
+              <span className="nav-full-label hidden md:inline">المباريات</span>
             </button>
 
             <button
@@ -250,8 +293,8 @@ export function TopNavHeader({
               }`}
             >
               <FileText className="w-4 h-4 text-[#00A86B]" />
-              <span className="hidden sm:inline">حوّل درس PDF</span>
-              <span className="sm:hidden">PDF</span>
+              <span className="nav-full-label hidden sm:inline">حوّل درس PDF</span>
+              <span className="nav-short-label sm:hidden">PDF</span>
             </button>
 
             {isAdmin && (
@@ -267,7 +310,7 @@ export function TopNavHeader({
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span className="hidden lg:inline">لوحة المسؤول</span>
+                <span className="nav-full-label hidden lg:inline">لوحة المسؤول</span>
               </button>
             )}
           </div>
@@ -380,6 +423,7 @@ export function TopNavHeader({
               </>
             )}
           </div>
+        </div>
         </div>
       </div>
 

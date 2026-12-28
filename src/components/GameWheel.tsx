@@ -2,10 +2,12 @@ import {Signal} from './Signal';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { soundFX } from '../utils/sound';
-import { closestTurn, wheelStep, wheelShot } from './wheelMotion';
+import { closestTurn, wheelStep, wheelShot, swipeAxis, wheelRelease } from './wheelMotion';
 
 type WheelGame = { name: string; color: string; description: string; art: ReactNode; actions: ReactNode };
 
+// Touch devices use a single deck without scroll pinning or background WebGL.
+const compactQuery = '(max-width: 959px), (pointer: coarse)';
 const washes = ['#ffda49','#4e2891','#076354','#931638','#154c92','#852759','#293b94','#142e57'];
 const highlights: Record<string, string> = {
   'يمكن هاي': 'كل فريق بيختار فئة وقيمة السؤال بدوره. الفريق اللي بيجمع نقاط أكثر بيفوز.',
@@ -19,6 +21,13 @@ const highlights: Record<string, string> = {
 };
 
 export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[] }) {
+  const [compact, setCompact] = useState(() => matchMedia(compactQuery).matches);
+  useEffect(() => {
+    const media = matchMedia(compactQuery);
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [turn, setTurn] = useState(0);
   const [opening, setOpening] = useState(true);
   const [moving, setMoving] = useState(false);
@@ -26,11 +35,11 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
   const camera = useRef({progress:0, width:0, height:0, shot:wheelShot(0)});
   const hub = useRef<HTMLDivElement>(null);
   const motion = useRef({displayed:0, position:0, target:0, velocity:0, frame:0, time:0});
-  const gesture = useRef<{x:number; origin:number; width:number; time:number; lastX:number} | null>(null);
+  const gesture = useRef<{x:number; y:number; origin:number; width:number; time:number; lastX:number} | null>(null);
   const moved = useRef(false);
   const scroll = useRef({time:-Infinity, distance:0, lastStep:-Infinity});
   const play = useRef<HTMLDivElement>(null);
-  const count = games.length * 2;
+  const count = compact ? games.length : games.length * 2;
 
   const active = ((turn % count) + count) % count;
   const selected = active % games.length;
@@ -38,7 +47,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
   const [firstWord, ...rest] = current.name.split(' ');
   useEffect(()=>{
     const root=stage.current;
-    if(!root||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(compact||!root||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     let disposed=false,stop:undefined|(()=>void),clear:undefined|(()=>void);
     import('./cinema').then(({cinema})=>{if(!disposed)stop=cinema(root)}).catch(()=>{});
     const timer=setTimeout(()=>{
@@ -46,13 +55,22 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
       import('./ambient').then(({ambient})=>{if(!disposed)clear=ambient(root,root.querySelector<HTMLCanvasElement>('.wheel-depth')!)}).catch(()=>{});
     },1300);
     return ()=>{disposed=true;clearTimeout(timer);stop?.();clear?.()};
-  },[]);
+  },[compact]);
 
   // The track wraps outside the viewport. Project the same orbit on initial
   // render and during dragging, without re-rendering the game artwork.
   function pose(index: number, position: number): CSSProperties {
     const d = closestTurn(position, index, count) - position;
     const focus = Math.exp(-3*d*d);
+    if (compact) {
+      const distance = Math.abs(d);
+      const x = -d * 86 - Math.tanh(d * 2) * 10;
+      return {
+        transform: `translate3d(${x}%,${12-14*focus}%,0) rotate(${-12*Math.tanh(d*1.5)-3*focus}deg) scale(${.81+focus*.24})`,
+        zIndex: 100 - Math.round(distance*12),
+        visibility: distance > 2.5 ? 'hidden' : 'visible',
+      };
+    }
     const {width,height,shot} = camera.current;
     const {solo, close, spin, lineup} = shot;
     const phone = width < 760;
@@ -75,19 +93,29 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
     // Avoid competing with the opening deal or a gesture already in progress.
     let idle: number | undefined;
     let timer: number;
-    function queueAudio() {
-      if (motion.current.frame || gesture.current || document.hidden) {
-        timer = window.setTimeout(queueAudio, 500);
+    let lastInput = performance.now();
+    const recordInput = () => { lastInput = performance.now(); };
+    const removeListeners = () => {
+      window.removeEventListener('scroll', recordInput);
+      window.removeEventListener('pointerdown', recordInput);
+    };
+    function prepare() {
+      if (motion.current.frame || gesture.current || document.hidden || performance.now() - lastInput < 750) {
+        timer = window.setTimeout(queueAudio, 800);
         return;
       }
-      if (window.requestIdleCallback) {
-        idle = window.requestIdleCallback(() => soundFX.prepareWheel());
-      } else {
-        soundFX.prepareWheel();
-      }
+      removeListeners();
+      soundFX.prepareWheel();
     }
+    function queueAudio() {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(prepare);
+      else prepare();
+    }
+    window.addEventListener('scroll', recordInput, {passive:true});
+    window.addEventListener('pointerdown', recordInput, {passive:true});
     timer = window.setTimeout(queueAudio, 1100);
     return () => {
+      removeListeners();
       window.clearTimeout(timer);
       if (idle !== undefined) window.cancelIdleCallback(idle);
     };
@@ -95,6 +123,18 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
 
   useEffect(() => {
     const state = motion.current;
+    function resetMotion() {
+      cancelAnimationFrame(state.frame);
+      gesture.current = null;
+      state.frame = state.velocity = 0;
+      state.position = state.target = state.displayed;
+    }
+    setMoving(false);
+    if (compact) {
+      camera.current.shot = wheelShot(0);
+      paint();
+      return resetMotion;
+    }
     const wheel = stage.current;
     const nav = wheel?.closest('.platform-home')?.querySelector('.game-top-nav');
     if (!wheel || !nav || !wheel.parentElement) return;
@@ -141,15 +181,14 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
       schedule();
     });
     [nav,strip,wheel].forEach(el=>observer.observe(el));
-    // Scroll events are already synchronized to the browser's paint loop.
-    window.addEventListener('scroll',renderScroll,{passive:true});
+    window.addEventListener('scroll',schedule,{passive:true});
     return () => {
-      window.removeEventListener('scroll',renderScroll);
+      window.removeEventListener('scroll',schedule);
       cancelAnimationFrame(frame);
       observer.disconnect();
-      cancelAnimationFrame(state.frame);
+      resetMotion();
     };
-  }, []);
+  }, [compact]);
 
   // Keep the live position out of React. A new target retains the current momentum.
   function paint() {
@@ -159,7 +198,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
     for (let i=0; i<track.children.length; i++) {
       const style = (track.children[i] as HTMLElement).style;
       const distance = Math.abs(closestTurn(position, i, count) - position);
-      if (distance > 5 || (distance >= .5 && camera.current.shot.solo >= .75)) {
+      if (distance > (compact ? 2.5 : 5) || (distance >= .5 && camera.current.shot.solo >= .75)) {
         if (style.visibility !== 'hidden') style.visibility = 'hidden';
         continue;
       }
@@ -239,10 +278,10 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
     const m = motion.current;
     if (cancelled || time - start.time > 80) m.velocity = 0;
     m.time = performance.now();
-    glide(Math.round(m.position + m.velocity * .105));
+    glide(wheelRelease(start.origin, m.position, m.velocity, cancelled));
   }
   return (
-    <div className="wheel-story">
+    <div className="wheel-story" key={compact ? "touch" : "wide"} data-compact={compact}>
     <section ref={stage} data-scene={selected} data-tint={current.color} className="game-wheel" data-opening={opening} data-moving={moving} aria-label="الألعاب المتاحة" aria-roledescription="قائمة دوّارة"
       style={{ '--accent': current.color } as CSSProperties}
       onWheel={e => {
@@ -268,10 +307,12 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
       <div className="wheel-atmosphere" aria-hidden="true">
         {games.map((game,i) => <div key={game.name} className="wheel-wash" data-scene={i}
           style={{'--wash': washes[i], opacity: selected===i ? 1 : 0} as CSSProperties}/>)}
+        {!compact && <>
         <canvas className="wheel-depth"/>
         <Signal tint={selected===0 ? '#8331ac' : current.color} scene={selected}/>
+        </>}
         <div className="wheel-rays">
-          {Array.from({length:54},(_,i)=><i key={i} style={{transform:`rotate(${i*360/54}deg) translateY(${18+i%6}vmin)`,height:(3+(i*13)%19)+'vmin'}}/>)}
+          {!compact && Array.from({length:54},(_,i)=><i key={i} style={{transform:`rotate(${i*360/54}deg) translateY(${18+i%6}vmin)`,height:(3+(i*13)%19)+'vmin'}}/>)}
         </div>
         <div className="wheel-type">{current.name}</div>
         <div className="wheel-grain"/>
@@ -284,7 +325,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
         onPointerDown={e => {
           if (camera.current.shot.controls < .45 || !e.isPrimary || e.button !== 0) return;
           moved.current = false;
-          gesture.current = {x:e.clientX, lastX:e.clientX, origin:motion.current.position,
+          gesture.current = {x:e.clientX, y:e.clientY, lastX:e.clientX, origin:motion.current.position,
             time:e.timeStamp, width:hub.current!.clientWidth * 1.2};
         }}
         onPointerMove={e => {
@@ -292,7 +333,13 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
           if (!start || !e.isPrimary) return;
           const dx = e.clientX - start.x;
           if (!moved.current) {
-            if (Math.abs(dx) < 5) return;
+            const axis = swipeAxis(dx, e.clientY - start.y);
+            if (axis === 'pending') return;
+            if (axis === 'vertical') {
+              gesture.current = null;
+              moved.current = true;
+              return;
+            }
             start.origin = motion.current.position;
             e.currentTarget.setPointerCapture(e.pointerId);
             moved.current = true;
@@ -310,11 +357,14 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
         }}
         onPointerUp={e => { if (e.isPrimary) release(e.timeStamp); }}
         onPointerCancel={e => {if(e.isPrimary) release(e.timeStamp,true);}}
-        onLostPointerCapture={e => {if(e.isPrimary) release(e.timeStamp,true);}}
+        onLostPointerCapture={e => {
+          // The card's implicit touch capture ends when the stage takes over.
+          if (e.isPrimary && e.target === e.currentTarget) release(e.timeStamp,true);
+        }}
         onPointerLeave={()=>{ if(!moved.current) gesture.current=null; }}>
         <div className="wheel-arrival">
           <div ref={hub} className="wheel-hub">
-            {[...games,...games].map((game,i) => {
+            {(compact ? games : [...games,...games]).map((game,i) => {
               return <div key={i} className="wheel-slot" data-current={active===i}
                 style={{'--card':game.color,...pose(i, motion.current.position)} as CSSProperties}>
                 <div aria-hidden="true" className="wheel-face" onClick={()=>{
@@ -328,7 +378,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
                   </div>
 
                 </div>
-                {active===i && <><i className="wheel-edge" aria-hidden="true"/><i className="wheel-edge wheel-edge-end" aria-hidden="true"/><div className="wheel-reverse" aria-hidden="true">
+                {!compact && active===i && <><i className="wheel-edge" aria-hidden="true"/><i className="wheel-edge wheel-edge-end" aria-hidden="true"/><div className="wheel-reverse" aria-hidden="true">
                   <svg viewBox="0 0 200 260" fill="none" stroke="currentColor">
                     {[0,180].map(angle=><g key={angle} transform={`rotate(${angle} 100 130)`}>
                       {Array.from({length:9},(_,k)=><path key={k} strokeWidth=".7"
@@ -344,7 +394,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
           </div>
         </div>
       </div>
-      <aside className="wheel-feature" data-game={current.name} inert>
+      {!compact && <aside className="wheel-feature" data-game={current.name} inert>
         <h2 aria-label={current.name}>
           {current.name === 'تحدي 30 ثانية' ? (
             <>
@@ -357,7 +407,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
         </h2>
         <p>{highlights[current.name]}</p>
         <div className="platform-actions">{current.actions}</div>
-      </aside>
+      </aside>}
       <div className="wheel-footer">
         <div className="wheel-index" aria-hidden="true" dir="ltr">
           <b>{String(selected+1).padStart(2,'0')}</b>
@@ -372,7 +422,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
               style={{'--dot':game.color} as CSSProperties} aria-current={selected===i} onClick={()=>select(i,games.length)}/>)}
           </div>
           <div className="wheel-copy" inert={moving} aria-live="polite">
-          <div key={active} className="wheel-caption"><h2>{current.name}</h2><p>{current.description}</p></div>
+          <div key={active} className="wheel-caption"><h2>{firstWord} <em>{rest.join(" ")}</em></h2><p>{current.description}</p></div>
           <div className="platform-actions">{current.actions}</div>
           </div>
         </div>

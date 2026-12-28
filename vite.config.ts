@@ -1,3 +1,4 @@
+import { precompressAssets } from './server/staticCompression';
 import { legacyArtworkWebp } from './server/legacyArtworkWebp';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -29,6 +30,13 @@ export default defineConfig(() => {
             if (req.method === 'HEAD') return res.end();
             fs.createReadStream(file).pipe(res);
           });
+        },
+      },
+      {
+        name: 'precompress-public-bundles',
+        apply: 'build',
+        async writeBundle(options) {
+          if (options.dir) await precompressAssets(path.resolve(options.dir));
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like

@@ -6,6 +6,7 @@ export const Signal = memo(function Signal({ tint = '#75ebdc', scene = 0 }: { ti
   const pulse = useRef(0);
   useEffect(() => { pulse.current = performance.now(); }, [scene]);
   useEffect(() => {
+    if (matchMedia('(pointer: coarse), (max-width: 959px)').matches) return;
     const el = canvas.current!;
     const ctx = el.getContext('2d');
     if (!ctx) return;

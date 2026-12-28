@@ -582,7 +582,7 @@ export function LobbySetup({
     const tabRect = tabEl.getBoundingClientRect();
     const deltaX = tabRect.left + tabRect.width / 2 - (listRect.left + listRect.width / 2);
     if (Math.abs(deltaX) > 4) {
-      listEl.scrollBy({ left: deltaX, behavior: 'smooth' });
+      listEl.scrollBy({ left: deltaX, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   };
 
@@ -652,7 +652,7 @@ export function LobbySetup({
         onToggleSound={onToggleSound}
         onHome={onBack}
         onBack={onBack}
-        onStartQuick={() => {}}
+        onStartQuick={() => document.getElementById('game-categories')?.scrollIntoView({block: 'start'})}
         onOpenPdfStudio={() => onGoToPdfStudio?.()}
         onOpenLibrary={() => onOpenLibrary?.()}
         onOpenSavedMatches={() => onOpenSavedMatches?.()}
@@ -1047,7 +1047,7 @@ export function LobbySetup({
               <span
                 dir="ltr"
                 data-testid="selected-categories-count"
-                className="bg-[#FFFDF7] border-2 border-[#1F112E] rounded-full px-3 py-0.5 font-display font-black text-xs sm:text-sm tabular-nums shadow-[0_2px_0_#1F112E]"
+                className="bg-[#FFFDF7] text-[#1F112E] border-2 border-[#1F112E] rounded-full px-3 py-0.5 font-display font-black text-xs sm:text-sm tabular-nums shadow-[0_2px_0_#1F112E]"
               >
                 {activeCategoryBadgeText}
               </span>
@@ -1056,15 +1056,14 @@ export function LobbySetup({
             </div>
 
             <div className="flex items-center gap-2.5">
-              {selectedCategoryItems.length > 0 && (
-                <button
+              <button
                   type="button"
+                  disabled={!selectedCategoryItems.length}
                   onClick={clearAllCategories}
-                  className="lobby-touch-target text-[clamp(0.8rem,0.95vw,0.95rem)] font-display font-black text-[#1F112E]/80 hover:text-[#DC2626] px-3 py-2 rounded-xl hover:bg-[#FFE5E7]/70 transition cursor-pointer"
+                  className="lobby-touch-target text-[clamp(0.8rem,0.95vw,0.95rem)] font-display font-black text-[#FFD6DC] disabled:invisible hover:text-[#DC2626] px-3 py-2 rounded-xl hover:bg-[#FFE5E7]/70 transition cursor-pointer"
                 >
                   إلغاء تحديد الكل
-                </button>
-              )}
+              </button>
 
               <div
                 className="inline-flex items-center rounded-xl border-2 border-[#1F112E] bg-[#FFFDF7] p-0.5 shadow-[0_2px_0_#1F112E]"
@@ -1097,14 +1096,13 @@ export function LobbySetup({
             </div>
           </div>
 
-          {selectedCategoryItems.length > 0 && (
           <div
             aria-label="الفئات المختارة حاليًا"
             className="reference-category-tray min-h-[52px] rounded-2xl bg-[#F2ECE0] border-2 border-[#1F112E]/15 px-3.5 py-2.5 flex flex-wrap items-center gap-2"
           >
             {selectedCategoryItems.length === 0 ? (
-              <span className="text-xs sm:text-sm font-bold text-[#1F112E]/55">
-                لم يتم اختيار أي فئة بعد — اختر من فئة واحدة وحتى 8 فئات بالأسفل
+              <span className="text-xs sm:text-sm font-bold text-[#1F112E]/80">
+                اختار فئاتك من الأسفل
               </span>
             ) : (
               selectedCategoryItems.map((cat) => (
@@ -1127,8 +1125,6 @@ export function LobbySetup({
               ))
             )}
           </div>
-
-          )}
 
           {/* Search Input */}
           <div className="relative">

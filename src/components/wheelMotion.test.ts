@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closestTurn, wheelStep, wheelShot } from './wheelMotion';
+import { closestTurn, wheelStep, wheelShot, swipeAxis, wheelRelease } from './wheelMotion';
 
 test('picks the nearest duplicate across the seam in either direction', () => {
   assert.equal(closestTurn(6.9, 0, 7), 7);
@@ -28,4 +28,19 @@ test('scroll separates the selected game, turns it over and returns the lineup',
   assert.equal(wheelShot(1).solo, 0);
   assert.equal(wheelShot(1).lineup, 1);
   assert.equal(wheelShot(1).controls, 1);
+});
+
+test('vertical scroll wins over diagonal drift and an interrupted drag snaps back', () => {
+  assert.equal(swipeAxis(4, 5), 'pending');
+  assert.equal(swipeAxis(8, 14), 'vertical');
+  assert.equal(swipeAxis(-9, 8), 'vertical');
+  assert.equal(swipeAxis(-10, 2), 'horizontal');
+  assert.equal(wheelRelease(7, 7.9, 9, true), 7);
+});
+
+test('a deliberate short swipe completes, and fast flicks do not overshoot a card', () => {
+  assert.equal(wheelRelease(0, .29, 0, false), 1);
+  assert.equal(wheelRelease(0, -.29, 0, false), -1);
+  assert.equal(wheelRelease(7, 7.95, 9, false), 8);
+  assert.equal(wheelRelease(2, 2.16, 0, false), 2);
 });

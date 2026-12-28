@@ -31,3 +31,21 @@ export function wheelShot(progress: number) {
     controls: 1 - ease(.01,.14) + ease(.88,1),
   };
 }
+
+// Resolve the gesture once. Small diagonal drift must not rotate a card on page scroll.
+export function swipeAxis(dx: number, dy: number) {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return 'pending';
+  return Math.abs(dx) > Math.abs(dy) * 1.2 ? 'horizontal' : 'vertical';
+}
+
+export function wheelRelease(origin: number, position: number, velocity: number, cancelled: boolean) {
+  if (cancelled) return Math.round(origin);
+  // A flick can finish a card, but must not skip past the next one at high refresh rates.
+  const travel = position - origin;
+  const momentum = Math.max(-.45, Math.min(.45, velocity * .1));
+  const projected = Math.round(position + momentum);
+  if (Math.abs(travel) >= .28 && projected === Math.round(origin) && travel * velocity >= 0) {
+    return Math.round(origin) + Math.sign(travel);
+  }
+  return projected;
+}
