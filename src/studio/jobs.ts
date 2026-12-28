@@ -22,6 +22,7 @@ export type Job = {
   items: QuizQuestion[];
   consent: boolean;
   visualConsent?: boolean;
+  allowNvidia?: boolean;
   proposals?: Record<string, Proposal>;
   manual: boolean;
   attempts: Record<string, number>;
@@ -86,7 +87,7 @@ export async function checkpoint(
         const saved = state?.result;
         resolve(
           saved
-            ? { ...saved, docs: docs?.result || [], consent: false, visualConsent: false }
+            ? { ...saved, docs: docs?.result || [], consent: false, visualConsent: false, allowNvidia: false, until: 0 }
             : undefined,
         );
       };
@@ -94,7 +95,7 @@ export async function checkpoint(
         drafts.delete(uid);
         blobs.delete(uid);
       } else if (job) {
-        drafts.put({ ...job, docs: [], consent: false, visualConsent: false }, uid);
+        drafts.put({ ...job, docs: [], consent: false, visualConsent: false, allowNvidia: false }, uid);
         if (files) blobs.put(job.docs, uid);
       } else {
         state = drafts.get(uid);

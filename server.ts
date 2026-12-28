@@ -100,7 +100,7 @@ const MAX_CONCURRENT_PDF_EXTRACTIONS = 1;
 const MAX_PDF_BATCH_BYTES = 40 * 1024 * 1024;
 
 async function startServer() {
-  const studioV2 = process.env.PDF_STUDIO_V2 === 'true';
+  const studioV2 = process.env.PDF_STUDIO_V2 !== 'false';
   const app = express();
   app.use('/api/words', express.json({limit:'32kb'}), wordRouter);
   app.use('/api/drawing', express.json({limit:'128kb'}), drawingRouter);

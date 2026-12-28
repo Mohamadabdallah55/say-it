@@ -148,7 +148,7 @@ export function TitleScreen({ challenge, onStartQuick, onOpenPdfStudio, onOpenLi
             <h2>أدوات يمكن هاي</h2>
             <button type="button" disabled={warmingGames} onClick={() => click(() => { void prepareGames(); })}><span>{warmingGames ? 'جاري تجهيز الألعاب…' : 'جهّز الألعاب للجلسة'}</span><ArrowLeft size={16}/></button>
             <p role="status" className="text-sm px-2 py-1">{warmupMessage || 'استخدمه قبل بدء الجلسة لتقليل انتظار تشغيل السيرفرات المجانية.'}</p>
-            <button type="button" onClick={() => click(onOpenPdfStudio)}><FileText size={21}/><span>حوّل درس PDF</span><ArrowLeft size={16}/></button>
+            <button type="button" onClick={() => click(onOpenPdfStudio)}><FileText size={21}/><span>قَلْبة · اصنع مسابقة من درسك</span><ArrowLeft size={16}/></button>
             <button type="button" onClick={() => click(onOpenLibrary)}><BookOpen size={21}/><span>بنك الأسئلة</span><ArrowLeft size={16}/></button>
             <button type="button" onClick={() => click(onOpenSavedMatches)}><FolderArchive size={21}/><span>المباريات المحفوظة</span><ArrowLeft size={16}/></button>
           </section>
