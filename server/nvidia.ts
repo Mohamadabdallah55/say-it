@@ -30,7 +30,7 @@ async function limited<T>(task:()=>Promise<T>) {
   finally { const resume=queue.shift(); if (resume) resume(); else busy--; }
 }
 
-async function complete(system:string, content:string|Part[], json:boolean, tokens:number, timeout:number) {
+async function complete(system:string, content:string|Part[], json:boolean, tokens:number, timeout:number, signal?:AbortSignal) {
   const key = process.env.NVIDIA_API_KEY?.trim();
   if (!key) throw new Error('NVIDIA: المفتاح غير مهيأ على الخادم.');
   const body = JSON.stringify({
@@ -41,8 +41,9 @@ async function complete(system:string, content:string|Part[], json:boolean, toke
   });
   if (Buffer.byteLength(body)>20_000_000) throw new Error('NVIDIA: حجم الصور كبير. قسّم الملف أو خفّض دقة الصور.');
   for (let attempt=0; attempt<4; attempt++) {
+    signal?.throwIfAborted();
     const res=await fetch(endpoint, {
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
+      method:'POST',redirect:'error',signal:signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body,
     }).catch((err: unknown)=>{
       const detail=err instanceof Error && err.name==='TimeoutError' ? 'انتهت مهلة الاتصال.' : 'تعذر الوصول إلى نقطة NVIDIA.';
@@ -102,7 +103,7 @@ export function nvidiaLesson({contents,config}:{contents:GenerateContentParamete
     schema?'طابق هذا المخطط بدقة: '+JSON.stringify(array?{type:'object',properties:{items:schema},required:['items']}:schema):'',
   ].join('\n');
   return limited(async()=>{
-    const result=await complete(rules,parts,json,Math.min(config.maxOutputTokens??8192,16384),90000);
+    const result=await complete(rules,parts,json,Math.min(config.maxOutputTokens??8192,16384),90000,config.abortSignal);
     if (!array) return result;
     const output = JSON.parse(result);
     const items=Array.isArray(output)?output:output?.items;

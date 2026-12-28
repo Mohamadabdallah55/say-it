@@ -1215,7 +1215,7 @@ export function LobbySetup({
                   onClick={() => onGoToPdfStudio(selectedDeckId)}
                   className="game-btn-3d bg-[#FFE047] px-3 py-1 rounded-xl text-xs font-black cursor-pointer"
                 >
-                  اعتماد الأسئلة في الاستوديو
+                  اعتماد الأسئلة في قَلْبة
                 </button>
               )}
             </div>

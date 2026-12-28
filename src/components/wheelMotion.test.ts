@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closestTurn, wheelStep, wheelShot, swipeAxis, wheelRelease } from './wheelMotion';
+import { closestTurn, wheelStep, wheelShot, mobileShot, swipeAxis, wheelRelease } from './wheelMotion';
 
 test('picks the nearest duplicate across the seam in either direction', () => {
   assert.equal(closestTurn(6.9, 0, 7), 7);
@@ -43,4 +43,14 @@ test('a deliberate short swipe completes, and fast flicks do not overshoot a car
   assert.equal(wheelRelease(0, -.29, 0, false), -1);
   assert.equal(wheelRelease(7, 7.95, 9, false), 8);
   assert.equal(wheelRelease(2, 2.16, 0, false), 2);
+});
+
+test('mobile scroll isolates a card, holds the reverse and restores the deck', () => {
+  assert.deepEqual(mobileShot(0), {solo: 0, spin: 0});
+  assert.deepEqual(mobileShot(.43), {solo: 1, spin: .5});
+  assert.deepEqual(mobileShot(.57), {solo: 1, spin: .5});
+  assert.deepEqual(mobileShot(1), {solo: 0, spin: 1});
+  for (let i = 0; i <= 100; i++) {
+    assert.ok(Math.abs(mobileShot(i / 100).spin + mobileShot(1 - i / 100).spin - 1) < 1e-8);
+  }
 });

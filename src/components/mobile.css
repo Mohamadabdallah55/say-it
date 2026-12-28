@@ -103,14 +103,14 @@
   .game-top-nav .top-nav-brand .game-btn-3d {padding-inline:8px;font-size:12px}
 }
 
-/* A single unpinned stage. svh keeps the deck still as browser controls move. */
+/* Keep the deck stable while the browser bars move. */
 .wheel-story[data-compact=true]::after {display:none}
 [data-compact=true] .game-wheel {
   --foot:clamp(215px,28svh,255px);
   --cap:66px;
   --width:min(60vw,32svh,330px);
   --light:var(--accent);
-  position:relative;top:0;height:max(503px,100svh - 65px);
+  position:relative;top:0;height:max(485px,100svh - var(--nav-height,65px));
 }
 [data-compact=true] .game-wheel[data-scene="0"] {--light:#712693}
 [data-compact=true] .wheel-marquee {height:var(--cap);padding:0 4%;gap:4px}
@@ -122,8 +122,25 @@
 [data-compact=true] .wheel-stage,[data-compact=true] .wheel-footer {top:var(--cap)}
 [data-compact=true] .wheel-stage {touch-action:pan-y pinch-zoom}
 [data-compact=true] .wheel-arrival {animation:none}
-[data-compact=true] .wheel-slot {transform-style:flat}
-[data-compact=true] .wheel-slot .wheel-face {transform:none;backface-visibility:visible}
+[data-compact=true] .wheel-reverse {
+  display:grid;place-items:center;pointer-events:auto;cursor:pointer;
+  background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--card) 27%,#181325),#171023 80%);
+}
+[data-compact=true] .wheel-tip {
+  position:absolute;inset:5%;padding:5%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  direction:rtl;text-align:center;gap:.6em;color:#fff9ee;
+  font-size:clamp(13px,calc(var(--width) * .073),23px);font-weight:600;line-height:1.7;
+}
+.wheel-tip strong {color:var(--card);font:900 1.22em/1.4 WheelCairo,sans-serif}
+.wheel-tip strong::after {content:"";display:block;margin:.55em auto 0;width:2.6em;height:1px;background:currentColor}
+@media (prefers-reduced-motion:no-preference) and (min-height:551px),
+       (prefers-reduced-motion:no-preference) and (orientation:landscape) and (min-width:560px) and (min-height:315px) {
+  .platform-wrap .wheel-story[data-compact=true]::after {display:block;height:95svh}
+  .wheel-story[data-compact=true] .game-wheel {position:sticky;top:var(--pin,65px)}
+}
+@media (max-height:700px) {
+  [data-compact=true] .wheel-tip {padding:2%;font-size:12px;line-height:1.45}
+}
 [data-compact=true] .wheel-slot:not([data-current=true]) .wheel-art {filter:none}
 [data-compact=true] .wheel-art {width:94%;height:86%}
 [data-compact=true] .wheel-slot[data-current=true] .wheel-face {

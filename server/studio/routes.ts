@@ -6,7 +6,8 @@ import firebase from '../../firebase-applet-config.json';
 import { inspectPdfWithPyMuPdf, readStudioImage } from '../pymupdfBridge';
 import { saveDeck } from '../storage';
 import { assemble, clean, makeQuestion, cells } from '../../src/studio/model';
-import { diagnostics, gateway, StudioError } from './gateway';
+import { StudioError } from './gateway';
+import { engineStatus, lessonEngine } from './lessonEngine';
 import { lesson, sources } from './lesson';
 
 const router = express.Router();
@@ -103,7 +104,7 @@ router.use(async (req, res, next) => {
 router.get('/status', (_req, res) => {
   res.json({
     admin: res.locals.user.admin,
-    providers: res.locals.user.admin ? diagnostics() : undefined,
+    providers: res.locals.user.admin ? engineStatus() : undefined,
   });
 });
 router.post('/extract', (req, res) => {
@@ -222,20 +223,21 @@ router.post('/:action', async (req, res) => {
     if (!res.writableEnded) abort.abort();
   });
   try {
-    if (req.body.consent !== true) throw new StudioError('المعالجة الخارجية تحتاج موافقتك.', 403);
+    if (req.body.consent !== 'groq-lesson') throw new StudioError('المعالجة الخارجية تحتاج موافقتك.', 403);
     allow('ai:' + user.uid, 16);
     const action = req.params.action;
-    const ask = gateway(abort.signal);
+    const used = (name: string) => res.set('X-Lesson-Engine', name);
+    const ask = lessonEngine(abort.signal, req.body.allowNvidia === true, used);
     if (action === 'test') {
-      if (!user.admin || !['Cloudflare', 'OpenRouter'].includes(req.body.provider))
+      if (!user.admin || !['Groq', 'NVIDIA'].includes(req.body.provider))
         throw new StudioError('للمشرفين فقط.', 403);
-      await gateway(abort.signal, req.body.provider)(
+      await lessonEngine(abort.signal, false, used, req.body.provider)(
         'أعد JSON {"ok":true}',
         {},
         64,
         (x) => x.ok === true,
       );
-      res.json({ providers: diagnostics() });
+      res.json({ providers: engineStatus() });
     } else if (action === 'compose' || action === 'inspect') {
       if (req.body.visualConsent !== true) throw new StudioError('تحتاج الصورة إلى موافقة مستقلة.', 403);
       const [page] = sources([req.body.page], 200000);

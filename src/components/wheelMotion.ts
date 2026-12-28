@@ -32,6 +32,18 @@ export function wheelShot(progress: number) {
   };
 }
 
+// Pause on the reverse long enough to read it. A single scroll returns to the deck.
+export function mobileShot(progress: number) {
+  const ease = (start: number, end: number) => {
+    const t = Math.max(0, Math.min(1, (progress - start) / (end - start)));
+    return t * t * (3 - 2 * t);
+  };
+  return {
+    solo: ease(0, .25) - ease(.75, 1),
+    spin: .5 * (ease(.12, .41) + ease(.59, .88)),
+  };
+}
+
 // Resolve the gesture once. Small diagonal drift must not rotate a card on page scroll.
 export function swipeAxis(dx: number, dy: number) {
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return 'pending';

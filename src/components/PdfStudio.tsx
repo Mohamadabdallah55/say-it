@@ -768,7 +768,7 @@ export function PdfStudio({
               <span className="shannes-step-badge shrink-0">PDF</span>
               <div>
                 <h1 className="font-display font-black text-2xl md:text-3xl text-[#1F112E]">
-                  استوديو تحويل PDF إلى مسابقة «يمكن هاي»
+                  قَلْبة · من درس إلى مسابقة
                 </h1>
                 <p className="text-xs font-bold text-[#1F112E]/70">
                   تحليل ذكي لكامل صفحات الدرس وبناء مصفوفة أسئلة متوازنة للفرق

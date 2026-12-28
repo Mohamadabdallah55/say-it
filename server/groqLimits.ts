@@ -42,5 +42,10 @@ export async function waitForGroq(retryAllowed: boolean) {
     throw new Error('Groq: بلغت ' + reason + ' (429). أعد المحاولة بعد ' + seconds + ' ثانية.');
   }
   notify?.(seconds);
-  await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+  // A timer may fire just before the deadline. Finish that same pause without
+  // notifying twice or rounding a remaining millisecond up to another second.
+  const deadline = blockedUntil;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, deadline - Date.now()));
+  }
 }

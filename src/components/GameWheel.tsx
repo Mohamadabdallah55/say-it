@@ -2,11 +2,11 @@ import {Signal} from './Signal';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { soundFX } from '../utils/sound';
-import { closestTurn, wheelStep, wheelShot, swipeAxis, wheelRelease } from './wheelMotion';
+import { closestTurn, wheelStep, wheelShot, mobileShot, swipeAxis, wheelRelease } from './wheelMotion';
 
 type WheelGame = { name: string; color: string; description: string; art: ReactNode; actions: ReactNode };
 
-// Touch devices use a single deck without scroll pinning or background WebGL.
+// Touch devices use a single deck and skip background WebGL.
 const compactQuery = '(max-width: 959px), (pointer: coarse)';
 const washes = ['#ffda49','#4e2891','#076354','#931638','#154c92','#852759','#293b94','#142e57'];
 const highlights: Record<string, string> = {
@@ -64,9 +64,11 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
     const focus = Math.exp(-3*d*d);
     if (compact) {
       const distance = Math.abs(d);
-      const x = -d * 86 - Math.tanh(d * 2) * 10;
+      const {solo, spin} = camera.current.shot;
+      const x = (-d * 86 - Math.tanh(d * 2) * 10) * (1 + solo * .86);
+      const angle = -12 * Math.tanh(d * 1.5) - 3 * focus + 3 * solo;
       return {
-        transform: `translate3d(${x}%,${12-14*focus}%,0) rotate(${-12*Math.tanh(d*1.5)-3*focus}deg) scale(${.81+focus*.24})`,
+        transform: `translate3d(${x}%,${12-14*focus}%,0) rotate(${angle}deg) scale(${.81+focus*(.24+.075*solo)}) perspective(1050px) rotateY(${spin * 360}deg)`,
         zIndex: 100 - Math.round(distance*12),
         visibility: distance > 2.5 ? 'hidden' : 'visible',
       };
@@ -130,11 +132,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
       state.position = state.target = state.displayed;
     }
     setMoving(false);
-    if (compact) {
-      camera.current.shot = wheelShot(0);
-      paint();
-      return resetMotion;
-    }
+    camera.current.shot = wheelShot(0);
     const wheel = stage.current;
     const nav = wheel?.closest('.platform-home')?.querySelector('.game-top-nav');
     if (!wheel || !nav || !wheel.parentElement) return;
@@ -152,6 +150,16 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
       const cam = camera.current;
       if (progress === cam.progress) return;
       cam.progress = progress;
+      if (compact) {
+        // Only the visible card transforms change. No screen-sized canvas or React scroll state.
+        const {solo, spin} = mobileShot(progress);
+        if (progress > 0 && wheel?.dataset.opening === 'true') setOpening(false);
+        if (cam.shot.solo === solo && cam.shot.spin === spin && progress !== 0) return;
+        cam.shot.solo = solo;
+        cam.shot.spin = spin;
+        paint();
+        return;
+      }
       cam.shot = wheelShot(progress);
       const shot = cam.shot;
       if (progress > 0 && wheel?.dataset.opening === "true") setOpening(false);
@@ -198,7 +206,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
     for (let i=0; i<track.children.length; i++) {
       const style = (track.children[i] as HTMLElement).style;
       const distance = Math.abs(closestTurn(position, i, count) - position);
-      if (distance > (compact ? 2.5 : 5) || (distance >= .5 && camera.current.shot.solo >= .75)) {
+      if (distance > (compact ? 2.5 : 5) || (!compact && distance >= .5 && camera.current.shot.solo >= .75)) {
         if (style.visibility !== 'hidden') style.visibility = 'hidden';
         continue;
       }
@@ -366,20 +374,24 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
           <div ref={hub} className="wheel-hub">
             {(compact ? games : [...games,...games]).map((game,i) => {
               return <div key={i} className="wheel-slot" data-current={active===i}
-                style={{'--card':game.color,...pose(i, motion.current.position)} as CSSProperties}>
-                <div aria-hidden="true" className="wheel-face" onClick={()=>{
+                style={{'--card':game.color,...pose(i, motion.current.position)} as CSSProperties}
+                onClick={()=>{
                   if (moved.current || camera.current.shot.controls < .45) return;
                   if (active === i && !moving) play.current?.querySelector<HTMLElement>('.platform-btn')?.click();
                   else select(i, count);
                 }}>
+                <div aria-hidden="true" className="wheel-face">
                   <div className="wheel-label">
                     <div className="wheel-art">{game.art}</div>
 
                   </div>
 
                 </div>
-                {!compact && active===i && <><i className="wheel-edge" aria-hidden="true"/><i className="wheel-edge wheel-edge-end" aria-hidden="true"/><div className="wheel-reverse" aria-hidden="true">
-                  <svg viewBox="0 0 200 260" fill="none" stroke="currentColor">
+                {(compact || active===i) && <><i className="wheel-edge" aria-hidden="true"/><i className="wheel-edge wheel-edge-end" aria-hidden="true"/><div className="wheel-reverse" aria-hidden="true">
+                  {compact ? <div className="wheel-tip">
+                    <strong>{game.name}</strong>
+                    <span>{highlights[game.name]}</span>
+                  </div> : <svg viewBox="0 0 200 260" fill="none" stroke="currentColor">
                     {[0,180].map(angle=><g key={angle} transform={`rotate(${angle} 100 130)`}>
                       {Array.from({length:9},(_,k)=><path key={k} strokeWidth=".7"
                         d={`M14 ${25+k*10} Q100 ${118-k*13} 186 ${25+k*10}`}/>)}
@@ -387,7 +399,7 @@ export function GameWheel({ games,extra }: { extra?:ReactNode; games: WheelGame[
                     <circle cx="100" cy="130" r="46" fill="#181629"/>
                     <circle cx="100" cy="130" r="41" strokeDasharray="1 3"/>
                     <path strokeWidth="8" strokeLinecap="round" d="M117 119C117 98 82 98 82 119C82 132 100 130 100 140M100 153v1"/>
-                  </svg>
+                  </svg>}
                 </div></>}
               </div>;
             })}

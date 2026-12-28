@@ -91,10 +91,12 @@ export function groqLesson({contents,config,fastFallback}:{fastFallback?:boolean
       reasoning_effort:'none',...(json?{response_format:strict ?? {type:'json_object'}}:{})});
     if (Buffer.byteLength(body)>19_000_000) throw new Error('Groq: حجم الصورة أكبر من الحد المسموح.');
     for(let attempt=0;attempt<3;attempt++) {
+      config.abortSignal?.throwIfAborted();
       await admit(!fastFallback);
+      config.abortSignal?.throwIfAborted();
       let res:Response;
       try { res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
-        method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
+        method:'POST',redirect:'error',signal:config.abortSignal ? AbortSignal.any([config.abortSignal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body,
       }); } catch { throw new Error('Groq: تعذر الاتصال بالخدمة أو انتهت المهلة.'); }
       if(!res.ok) {

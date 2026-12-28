@@ -285,7 +285,7 @@ export function TopNavHeader({
                 soundFX.playClick();
                 onOpenPdfStudio();
               }}
-              title="تحويل درس PDF إلى أسئلة"
+              title="قَلْبة — حوّل صور الدرس أو PDF إلى مسابقة"
               className={`game-btn-3d px-3.5 min-h-[44px] rounded-xl font-display font-black text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activePage === 'pdf_studio'
                   ? 'bg-[#FFE047] text-[#1F112E]'
@@ -293,8 +293,7 @@ export function TopNavHeader({
               }`}
             >
               <FileText className="w-4 h-4 text-[#00A86B]" />
-              <span className="nav-full-label hidden sm:inline">حوّل درس PDF</span>
-              <span className="nav-short-label sm:hidden">PDF</span>
+              <span>قَلْبة</span>
             </button>
 
             {isAdmin && (

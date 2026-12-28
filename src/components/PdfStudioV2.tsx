@@ -71,7 +71,7 @@ export function PdfStudio(p: Props) {
           <Workspace {...p} uid={uid} key={uid} />
         ) : (
           <div className="studio-sheet">
-            <h2>استوديو الدروس</h2>سجّل دخولك من القائمة لبدء مسابقة واستعادة مسوّدتك.
+            <h2>قَلْبة</h2>سجّل دخولك من القائمة لبدء مسابقة واستعادة مسوّدتك.
           </div>
         )}
       </main>
@@ -83,6 +83,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
     [busy, work] = useState(''),
     [msg, tell] = useState(''),
     [index, pick] = useState(0),
+    [usedFallback, showFallback] = useState(false),
     [stats, status] = useState<any[]>([]),
     [unsafe, warn] = useState(false);
   const current = useRef<Job | undefined>(undefined),
@@ -151,8 +152,13 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: !body ? undefined : JSON.stringify({ ...body, consent: j.consent || action === 'test' }),
+      body: !body ? undefined : JSON.stringify({
+        ...body,
+        consent: j.consent || action === 'test' ? 'groq-lesson' : false,
+        allowNvidia: j.consent && j.allowNvidia === true,
+      }),
     });
+    if (action !== 'test' && res.headers.get('X-Lesson-Engine') === 'NVIDIA') showFallback(true);
     const result = await res.json().catch(() => null);
     if (!res.ok || !result) {
       if (result?.until) edit({ until: result.until });
@@ -164,6 +170,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
     if (task.current) return;
     const controller = new AbortController();
     task.current = controller;
+    showFallback(false);
     work(label);
     tell('');
     try {
@@ -362,11 +369,21 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
         <input
           type="checkbox"
           checked={j.consent}
-          onChange={(e) => edit({ consent: e.target.checked, visualConsent: false })}
+          onChange={(e) => edit({ consent: e.target.checked, visualConsent: false, allowNvidia: false })}
         />
-        أوافق على إرسال نص الدرس إلى Cloudflare أو OpenRouter ومزوّده المجاني. تُرسل صورة الصفحة إلى
-        OpenRouter عند اختيار القراءة البصرية أو اقتراح الرسوم. احذف بيانات الطلاب قبل الإرسال.
+        أوافق على إرسال نص الدرس إلى Groq لصناعة المسابقة، وصور الصفحات عند طلب القراءة البصرية.
+        احذف بيانات الطلاب قبل الإرسال.
       </label>
+      {j.consent && (
+        <label className="studio-check">
+          <input
+            type="checkbox"
+            checked={!!j.allowNvidia}
+            onChange={(e) => edit({ allowNvidia: e.target.checked, until: 0 })}
+          />
+          إذا تعذّر إكمال خطوة عبر Groq، أسمح بإرسال محتواها إلى NVIDIA لإكمالها.
+        </label>
+      )}
       {step >= 2 && j.pages.some((p) => p.visual) && (
         <label className="studio-check">
           <input
@@ -375,7 +392,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
             checked={!!j.visualConsent && j.consent}
             onChange={(e) => edit({ visualConsent: e.target.checked })}
           />
-          اقترح أسئلة مصوّرة من الدرس. أوافق على إرسال الصفحات المرشّحة وقصاصاتها إلى OpenRouter للفحص. حتى
+          اقترح أسئلة مصوّرة من الدرس. أوافق على إرسال الصفحات المرشّحة وقصاصاتها إلى Groq{j.allowNvidia ? ' أو NVIDIA' : ''} للفحص. حتى
           ٣ اقتراحات تلقائية، وأختار بنفسي ما يُعتمد.
         </label>
       )}
@@ -385,8 +402,8 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
     <>
       <div className="studio-head">
         <div>
-          <span>يمكن هاي &nbsp; / &nbsp; استوديو الدروس</span>
-          <h1>{steps[step]}</h1>
+          <span>يمكن هاي &nbsp; / &nbsp; {step === 0 ? 'صناعة المسابقات' : 'قَلْبة'}</span>
+          <h1>{step === 0 ? 'قَلْبة' : steps[step]}</h1>
         </div>
         <button disabled={!!busy} onClick={reset}>
           <Trash2 size={16} />
@@ -401,6 +418,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
           </li>
         ))}
       </ol>
+      {usedFallback && <p role="status" className="studio-info">تعذّر إكمال طلب عبر Groq، فأكملته NVIDIA.</p>}
       {unsafe && <p role="alert">التخزين المحلي غير متاح. لا تغلق الصفحة قبل حفظ المسابقة.</p>}
       {msg && (
         <p className="studio-info" role="status">
@@ -427,7 +445,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
           <>
             <div className="studio-intro">
               <div>
-                <h2>من صفحات الدرس لأسئلة التحدّي</h2>
+                <h2>اقلب درسك مسابقة</h2>
                 <p>رتّب الملفات حسب تسلسل الدرس. سنراجع النص معك قبل صناعة الأسئلة.</p>
               </div>
               <img alt="" src="/assets/aistudio/Vibrant_3D_Quiz_Learning_Icon_ef31ae67.png.webp" />
@@ -853,7 +871,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
       </fieldset>
       {!!stats.length && (
         <details className="studio-admin">
-          <summary>للمشرف · حالة الخدمات</summary>
+          <summary>للمشرف · حالة الخدمات منذ تشغيل الخادم</summary>
           <p>
             {j.pages.length} صفحات · {Array.from(new Set(j.pages.map((p) => p.method))).join('، ')} ·{' '}
             {steps[step]}
@@ -865,8 +883,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
               </b>
               <p dir="ltr">{s.model}</p>
               <p>
-                نجاح {s.ok} · فشل {s.failed} · حدود {s.limited} · رموز {s.tokens} · استهلاك تقديري{' '}
-                {s.neurons} Neurons · متوسط {Math.round(s.averageMs / 100) / 10} ث
+                نجاح {s.ok} · فشل {s.failed} · حدود {s.limited} · متوسط {Math.round(s.averageMs / 100) / 10} ث
               </p>
               <p>
                 آخر نجاح {s.success ? new Date(s.success).toLocaleString('ar-JO') : '—'} {s.last}{' '}
@@ -880,7 +897,7 @@ function Workspace({ uid, onDeckSaved, onPlayDeck }: Props & { uid: string }) {
                   )
                 }
               >
-                اختبار بطلب واحد
+                اختبار الخدمة
               </button>
             </section>
           ))}
