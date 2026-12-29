@@ -30,7 +30,6 @@ export type Job = {
   pending: string[];
   summaries: any[];
   notes: Record<string, string>;
-  until: number;
 };
 export type RequestFn = (action: string, body: any) => Promise<any>;
 export const digest = async (data: ArrayBuffer) =>
@@ -58,7 +57,6 @@ export async function fresh(uid: string): Promise<Job> {
     pending: [],
     summaries: [],
     notes: {},
-    until: 0,
   };
 }
 // Keep the original blobs in a separate object store. Edits should never rewrite 40 MB.
